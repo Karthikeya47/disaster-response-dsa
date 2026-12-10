@@ -7,6 +7,13 @@ applied before the dispatcher runs, so an incident reported at the same
 instant as another is considered together with it.
 
 Waiting incidents live in a second heap keyed by urgency.
+
+Units in flight are tracked as *trips*: the nodes already reached and the
+planned upcoming nodes with their arrival times. When a road changes, every
+trip is re-planned from its next safe *waypoint*: the end of the road the
+unit is on, or the start of it if that very road was just blocked (the unit
+turns back). The old arrival event is cancelled with the heap's O(log n)
+``remove``, which is one of the reasons the event queue is an indexed heap.
 """
 
 from __future__ import annotations
@@ -21,6 +28,24 @@ from drcs.structures.graph import Node, RoadGraph
 from drcs.structures.heap import IndexedMinHeap
 
 RouterFn = Callable[[RoadGraph, Node, Node], PathResult]
+
+
+@dataclass
+class Trip:
+    """Movement of one unit along a route.
+
+    ``trail`` holds the nodes already reached, with ``trail_times`` the time
+    each was reached. ``legs`` holds the planned upcoming ``(node, time)``
+    pairs; the last leg is the destination. ``event`` is the sequence number
+    of the pending arrival (or stop) event so it can be cancelled.
+    """
+
+    unit_id: str
+    incident_id: str | None
+    trail: list[Node]
+    trail_times: list[float]
+    legs: list[tuple[Node, float]]
+    event: int = 0
 
 
 @dataclass
@@ -72,6 +97,7 @@ class Simulation:
         self._payloads: dict[int, tuple[str, Any]] = {}
         self._seq = 0
         self._waiting = IndexedMinHeap()
+        self._trips: dict[str, Trip] = {}
 
     # -- scheduling -------------------------------------------------------
 
@@ -84,10 +110,36 @@ class Simulation:
         self.incidents[incident.id] = incident
         self._schedule(incident.reported_at, "reported", incident.id)
 
-    def _schedule(self, time: float, kind: str, payload: Any) -> None:
+    def block_road(self, time: float, u: Node, v: Node) -> None:
+        """Schedule road u-v to become impassable at ``time``."""
+        self._require_road(u, v)
+        self._schedule(time, "road", ("blocked", u, v, None))
+
+    def clear_road(self, time: float, u: Node, v: Node) -> None:
+        """Schedule road u-v to reopen at ``time``."""
+        self._require_road(u, v)
+        self._schedule(time, "road", ("cleared", u, v, None))
+
+    def reweight_road(self, time: float, u: Node, v: Node, minutes: float) -> None:
+        """Schedule road u-v to take ``minutes`` to travel from ``time`` on."""
+        self._require_road(u, v)
+        if minutes < 0:
+            raise ValueError("travel time cannot be negative")
+        self._schedule(time, "road", ("reweighted", u, v, minutes))
+
+    def _require_road(self, u: Node, v: Node) -> None:
+        if not self.graph.has_road(u, v):
+            raise KeyError(f"no road between {u!r} and {v!r}")
+
+    def _schedule(self, time: float, kind: str, payload: Any) -> int:
         self._seq += 1
         self._payloads[self._seq] = (kind, payload)
         self._events.push(self._seq, (time, self._seq))
+        return self._seq
+
+    def _cancel(self, seq: int) -> None:
+        self._events.remove(seq)
+        del self._payloads[seq]
 
     # -- main loop --------------------------------------------------------
 
@@ -118,9 +170,25 @@ class Simulation:
             "reported", f"{inc.id} reported: {inc.kind} severity {inc.severity} at {inc.location}"
         )
 
+    def _on_road(self, change: tuple) -> None:
+        action, u, v, minutes = change
+        if action == "blocked":
+            self.graph.block(u, v)
+            self._record("blocked", f"road {u} - {v} blocked")
+        elif action == "cleared":
+            self.graph.unblock(u, v)
+            self._record("cleared", f"road {u} - {v} cleared")
+        else:
+            self.graph.set_weight(u, v, minutes)
+            self._record("reweighted", f"road {u} - {v} now takes {minutes:g} min")
+        for unit_id in list(self._trips):
+            self._replan(self._trips[unit_id])
+
     def _on_arrived(self, unit_id: str) -> None:
         unit = self.units[unit_id]
         inc = self.incidents[unit.incident_id]
+        trip = self._finish_trip(unit_id)
+        inc.route = trip.trail
         unit.location = inc.location
         unit.status = "on_scene"
         inc.status = "on_scene"
@@ -138,6 +206,83 @@ class Simulation:
         unit.status = "idle"
         unit.incident_id = None
         self._record("resolved", f"{inc.id} resolved by {unit.id}")
+
+    def _on_stopped(self, unit_id: str) -> None:
+        """A unit whose incident became unreachable has reached its waypoint."""
+        unit = self.units[unit_id]
+        trip = self._finish_trip(unit_id)
+        unit.location = trip.trail[-1]
+        unit.status = "idle"
+        self._record("stopped", f"{unit.id} stopped at {unit.location}, no open route")
+
+    # -- trips --------------------------------------------------------------
+
+    def _start_trip(self, unit: Unit, incident: Incident, path: list[Node]) -> float:
+        trip = Trip(unit.id, incident.id, [path[0]], [self.now], self._legs(path, self.now))
+        trip.event = self._schedule(trip.legs[-1][1], "arrived", unit.id)
+        self._trips[unit.id] = trip
+        return trip.legs[-1][1]
+
+    def _legs(self, path: list[Node], start: float) -> list[tuple[Node, float]]:
+        legs, t = [], start
+        for a, b in zip(path, path[1:], strict=False):
+            t += self.graph.weight(a, b)
+            legs.append((b, t))
+        return legs
+
+    def _advance(self, trip: Trip) -> None:
+        """Move legs whose time has passed into the trail."""
+        while trip.legs and trip.legs[0][1] <= self.now:
+            node, t = trip.legs.pop(0)
+            if node == trip.trail[-1]:
+                trip.trail_times[-1] = t  # finished turning back
+            else:
+                trip.trail.append(node)
+                trip.trail_times.append(t)
+
+    def _finish_trip(self, unit_id: str) -> Trip:
+        trip = self._trips.pop(unit_id)
+        self._advance(trip)
+        return trip
+
+    def _replan(self, trip: Trip) -> None:
+        """Re-route a trip after a road change. O(route search)."""
+        self._advance(trip)
+        if not trip.legs or trip.incident_id is None:
+            return  # arriving this instant, or already heading to a stop
+        here = trip.trail[-1]
+        next_node, next_time = trip.legs[0]
+        if self.graph.has_road(here, next_node) and self.graph.is_blocked(here, next_node):
+            # the road under the unit closed: drive back the way it came
+            waypoint, wp_time = here, self.now + (self.now - trip.trail_times[-1])
+        else:
+            waypoint, wp_time = next_node, next_time
+        inc = self.incidents[trip.incident_id]
+        result = self.router(self.graph, waypoint, inc.location)
+        unit = self.units[trip.unit_id]
+        if result.distance == float("inf"):
+            self._cancel(trip.event)
+            trip.legs = [(waypoint, wp_time)]
+            trip.incident_id = None
+            trip.event = self._schedule(wp_time, "stopped", unit.id)
+            unit.incident_id = None
+            inc.status = "waiting"
+            inc.unit_id = None
+            inc.dispatched_at = None
+            self._waiting.push(inc.id, urgency_key(inc))
+            self._record("abandoned", f"{unit.id} cannot reach {inc.id}; it returns to the queue")
+            return
+        new_legs = [(waypoint, wp_time)] + self._legs(result.path, wp_time)
+        if new_legs == trip.legs:
+            return
+        self._cancel(trip.event)
+        trip.legs = new_legs
+        trip.event = self._schedule(new_legs[-1][1], "arrived", unit.id)
+        self._record(
+            "rerouted",
+            f"{unit.id} -> {inc.id} now via {' > '.join(map(str, result.path))}"
+            f", arriving t={new_legs[-1][1]:g}",
+        )
 
     # -- dispatch ---------------------------------------------------------
 
@@ -164,7 +309,7 @@ class Simulation:
                 f"{unit.id} -> {inc.id} via {' > '.join(map(str, a.route.path))}"
                 f" ({a.route.distance:g} min)",
             )
-            self._schedule(self.now + a.route.distance, "arrived", unit.id)
+            self._start_trip(unit, inc, a.route.path)
 
     def _waiting_in_order(self) -> list[str]:
         """Incident ids in urgency order without disturbing the queue. O(k log k)."""
