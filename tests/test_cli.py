@@ -37,3 +37,10 @@ def test_demo_with_astar_router_gives_the_same_response_times(capsys):
     main(["demo", "--router", "astar"])
     astar_out = capsys.readouterr().out
     assert summary(astar_out) == summary(dijkstra_out)
+
+
+def test_demo_with_return_policy_sends_units_home(capsys):
+    assert main(["demo", "--policy", "return"]) == 0
+    out = capsys.readouterr().out
+    assert "returning" in out
+    assert "returned" in out

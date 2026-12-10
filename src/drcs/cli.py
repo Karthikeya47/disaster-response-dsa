@@ -18,7 +18,7 @@ from drcs.scenario_io import (
     save_city,
     save_scenario,
 )
-from drcs.simulation import SimResult, Simulation
+from drcs.simulation import POLICIES, SimResult, Simulation
 from drcs.strategies import STRATEGIES, PriorityGreedy
 
 
@@ -50,7 +50,13 @@ ROUTERS = {"dijkstra": dijkstra, "astar": astar}
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
-    sim = Simulation(demo_city(), demo_units(), PriorityGreedy(), router=ROUTERS[args.router])
+    sim = Simulation(
+        demo_city(),
+        demo_units(),
+        STRATEGIES[args.strategy](),
+        router=ROUTERS[args.router],
+        policy=args.policy,
+    )
     for incident in demo_incidents():
         sim.report(incident)
     print(format_result(sim.run()))
@@ -87,6 +93,7 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         load_scenario(args.scenario),
         STRATEGIES[args.strategy](),
         ROUTERS[args.router],
+        policy=args.policy,
     )
     print(format_result(sim.run()))
     return 0
@@ -103,7 +110,9 @@ def _cell(value: float | None) -> str:
     return "-" if value is None else f"{value:.1f}"
 
 
-def compare_strategies(runs: list[Callable[[], tuple[City, Scenario]]]) -> str:
+def compare_strategies(
+    runs: list[Callable[[], tuple[City, Scenario]]], policy: str = "stay"
+) -> str:
     """Run every strategy on each fresh (city, scenario) and tabulate the means.
 
     ``runs`` holds one factory per seed; a factory is called once per strategy
@@ -117,7 +126,11 @@ def compare_strategies(runs: list[Callable[[], tuple[City, Scenario]]]) -> str:
         columns: list[list[float]] = [[] for _ in COMPARE_COLUMNS]
         for make in runs:
             city, scenario = make()
-            m = build_simulation(city, scenario, STRATEGIES[name](), dijkstra).run().metrics
+            m = (
+                build_simulation(city, scenario, STRATEGIES[name](), dijkstra, policy=policy)
+                .run()
+                .metrics
+            )
             values = (
                 m.mean_response,
                 m.max_response,
@@ -156,8 +169,8 @@ def cmd_compare(args: argparse.Namespace) -> int:
             f"{args.seeds} seeds, size {args.size}, {args.incidents} incidents,"
             f" {args.road_events} road events"
         )
-    print(f"Strategy comparison ({title}); minutes, averaged over runs")
-    print(compare_strategies(runs))
+    print(f"Strategy comparison ({title}, policy {args.policy}); minutes, averaged over runs")
+    print(compare_strategies(runs, args.policy))
     return 0
 
 
@@ -169,6 +182,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     demo = sub.add_parser("demo", help="run the built-in demo disaster")
     demo.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
+    demo.add_argument("--strategy", choices=sorted(STRATEGIES), default=PriorityGreedy.name)
+    demo.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
     demo.set_defaults(func=cmd_demo)
 
     gc = sub.add_parser("generate-city", help="write a seeded synthetic city")
@@ -193,6 +208,7 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--scenario", required=True)
     sm.add_argument("--strategy", choices=sorted(STRATEGIES), default=PriorityGreedy.name)
     sm.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
+    sm.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
     sm.set_defaults(func=cmd_simulate)
 
     cp = sub.add_parser("compare", help="run every strategy on the same scenarios")
@@ -202,6 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--road-events", type=int, default=12)
     cp.add_argument("--city", help="compare on this city file instead of generated ones")
     cp.add_argument("--scenario", help="scenario file used with --city")
+    cp.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
     cp.set_defaults(func=cmd_compare)
     return parser
 

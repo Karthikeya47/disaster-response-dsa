@@ -9,3 +9,5 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11 #4 isolated zones via union-find, cut-off incidents skipped by dispatcher; structures (HashMap, RingQueue, UnionFind, BFS) by Sonnet subagent, reviewed. Done, 215 tests.
 - 2026-12-11 #6 aging (no starvation), escalation via heap update, cancellation via heap remove; fixed crash when a unit is already at the incident node. Done, 226 tests.
 - 2026-12-11 #5 simulator registries (units, incidents, trips, events, zones) moved onto the hand-written HashMap; HashMap.pop added. Done, 229 tests.
+- 2026-12-11 #10 nearest-unit and batched-optimal strategies plus compare command (Sonnet subagent, reviewed). batched-optimal 10.0 min mean vs priority-greedy 10.4 on 5 seeds. Done, 247 tests.
+- 2026-12-11 #11 deployment policy: stay on scene or return to nearest depot, redirectable mid-return; --policy on demo, simulate, compare. Done, 254 tests.

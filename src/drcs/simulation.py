@@ -35,6 +35,7 @@ from drcs.structures.graph import Node, RoadGraph
 from drcs.structures.hash_map import HashMap
 from drcs.structures.heap import IndexedMinHeap
 
+POLICIES = ("stay", "return")
 RouterFn = Callable[[RoadGraph, Node, Node], PathResult]
 
 
@@ -54,6 +55,11 @@ class Trip:
     trail_times: list[float]
     legs: list[tuple[Node, float]]
     event: int = 0
+    depot: Node | None = None  # set on a trip back to a depot
+
+    def waypoint(self, now: float) -> tuple[Node, float]:
+        """The next node the unit will stand on, and when."""
+        return self.legs[0] if self.legs else (self.trail[-1], now)
 
 
 @dataclass
@@ -92,6 +98,7 @@ class Simulation:
         router: RouterFn = dijkstra,
         depots: list[Node] | None = None,
         aging_minutes: float | None = DEFAULT_AGING_MINUTES,
+        policy: str = "stay",
     ) -> None:
         self.graph = graph
         self.strategy = strategy
@@ -113,6 +120,9 @@ class Simulation:
         self._trips = HashMap()  # unit id -> Trip
         self._service = HashMap()  # unit id -> pending "resolved" event seq
         self.aging_minutes = aging_minutes
+        if policy not in POLICIES:
+            raise ValueError(f"unknown policy {policy!r}; choose from {', '.join(POLICIES)}")
+        self.policy = policy
         if depots is None:
             depots = []
             for unit in self.units.values():
@@ -288,6 +298,15 @@ class Simulation:
         unit.status = "idle"
         unit.incident_id = None
         self._record("resolved", f"{inc.id} resolved by {unit.id}")
+        if self.policy == "return":
+            self._start_return(unit)
+
+    def _on_returned(self, unit_id: str) -> None:
+        unit = self.units[unit_id]
+        trip = self._finish_trip(unit_id)
+        unit.location = trip.depot
+        unit.status = "idle"
+        self._record("returned", f"{unit.id} back at depot {trip.depot}")
 
     def _on_stopped(self, unit_id: str) -> None:
         """A unit taken off its incident has reached the node where it stops."""
@@ -331,6 +350,16 @@ class Simulation:
     # -- trips --------------------------------------------------------------
 
     def _start_trip(self, unit: Unit, incident: Incident, path: list[Node]) -> float:
+        old = self._trips.get(unit.id)
+        if old is not None:  # redirected while returning to a depot
+            self._advance(old)
+            self._cancel(old.event)
+            waypoint, start = old.waypoint(self.now)
+            legs = [(waypoint, start)] + self._legs(path, start)
+            trip = Trip(unit.id, incident.id, old.trail, old.trail_times, legs)
+            trip.event = self._schedule(legs[-1][1], "arrived", unit.id)
+            self._trips[unit.id] = trip
+            return legs[-1][1]
         legs = self._legs(path, self.now) or [(path[0], self.now)]  # already on scene
         trip = Trip(unit.id, incident.id, [path[0]], [self.now], legs)
         trip.event = self._schedule(trip.legs[-1][1], "arrived", unit.id)
@@ -359,18 +388,37 @@ class Simulation:
         self._advance(trip)
         return trip
 
+    def _start_return(self, unit: Unit) -> None:
+        """Send an idle unit to its nearest reachable depot. O(D route searches)."""
+        if unit.location in self.depots:
+            return
+        best: PathResult | None = None
+        for depot in self.depots:
+            result = self.router(self.graph, unit.location, depot)
+            if result.distance < (best.distance if best else float("inf")):
+                best = result
+        if best is None:
+            return  # no depot reachable: wait on scene
+        trip = Trip(unit.id, None, [unit.location], [self.now], self._legs(best.path, self.now))
+        trip.depot = best.path[-1]
+        trip.event = self._schedule(trip.legs[-1][1], "returned", unit.id)
+        self._trips[unit.id] = trip
+        unit.status = "returning"
+        self._record("returning", f"{unit.id} heading to depot {trip.depot}")
+
     def _stop_trip(self, trip: Trip, waypoint: Node, wp_time: float) -> None:
         """Take a unit off its incident; it becomes free on reaching ``waypoint``."""
         self._cancel(trip.event)
         trip.legs = [(waypoint, wp_time)]
         trip.incident_id = None
+        trip.depot = None
         trip.event = self._schedule(wp_time, "stopped", trip.unit_id)
         self.units[trip.unit_id].incident_id = None
 
     def _replan(self, trip: Trip) -> None:
         """Re-route a trip after a road change. O(route search)."""
         self._advance(trip)
-        if not trip.legs or trip.incident_id is None:
+        if not trip.legs or (trip.incident_id is None and trip.depot is None):
             return  # arriving this instant, or already heading to a stop
         here = trip.trail[-1]
         next_node, next_time = trip.legs[0]
@@ -379,9 +427,12 @@ class Simulation:
             waypoint, wp_time = here, self.now + (self.now - trip.trail_times[-1])
         else:
             waypoint, wp_time = next_node, next_time
+        unit = self.units[trip.unit_id]
+        if trip.incident_id is None:
+            self._replan_return(trip, unit, waypoint, wp_time)
+            return
         inc = self.incidents[trip.incident_id]
         result = self.router(self.graph, waypoint, inc.location)
-        unit = self.units[trip.unit_id]
         if result.distance == float("inf"):
             self._stop_trip(trip, waypoint, wp_time)
             inc.status = "waiting"
@@ -402,12 +453,32 @@ class Simulation:
             f", arriving t={new_legs[-1][1]:g}",
         )
 
+    def _replan_return(self, trip: Trip, unit: Unit, waypoint: Node, wp_time: float) -> None:
+        result = self.router(self.graph, waypoint, trip.depot)
+        if result.distance == float("inf"):
+            self._stop_trip(trip, waypoint, wp_time)
+            unit.status = "en_route"  # not free until it reaches the waypoint
+            self._record("stopped", f"{unit.id} cannot reach depot; stopping at {waypoint}")
+            return
+        new_legs = [(waypoint, wp_time)] + self._legs(result.path, wp_time)
+        if new_legs != trip.legs:
+            self._cancel(trip.event)
+            trip.legs = new_legs
+            trip.event = self._schedule(new_legs[-1][1], "returned", unit.id)
+
     # -- dispatch ---------------------------------------------------------
 
     def _dispatch(self) -> None:
         if not self._waiting:
             return
-        idle = [u for u in self.units.values() if u.status == "idle"]
+        idle = []
+        for u in self.units.values():
+            if u.status == "returning":
+                # a returning unit is offered from the next node it reaches
+                u.location = self._trips[u.id].waypoint(self.now)[0]
+                idle.append(u)
+            elif u.status == "idle":
+                idle.append(u)
         waiting = []
         for inc in (self.incidents[i] for i in self._waiting_in_order()):
             if self._is_cut_off(inc, idle):

@@ -84,9 +84,14 @@ class Scenario:
 # -- simulation wiring ---------------------------------------------------
 
 
-def build_simulation(city: City, scenario: Scenario, strategy, router: RouterFn) -> Simulation:
-    """Create a simulation with every incident and road event scheduled."""
-    sim = Simulation(city.graph, city.units, strategy, router=router)
+def build_simulation(
+    city: City, scenario: Scenario, strategy, router: RouterFn, **options
+) -> Simulation:
+    """Create a simulation with every incident and road event scheduled.
+
+    ``options`` go to ``Simulation`` (``policy``, ``aging_minutes``).
+    """
+    sim = Simulation(city.graph, city.units, strategy, router=router, depots=city.depots, **options)
     for incident in scenario.incidents:
         sim.report(incident)
     for ev in scenario.road_events:
