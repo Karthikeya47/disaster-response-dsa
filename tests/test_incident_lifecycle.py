@@ -129,3 +129,10 @@ def test_incident_cancelled_on_scene_counts_as_cancelled_not_served():
     s.cancel(7, "i1")
     m = s.run().metrics
     assert (m.served, m.unserved, m.cancelled) == (0, 0, 1)
+
+
+def test_cancelled_incident_records_when_it_was_called_off():
+    s = sim()
+    s.report(Incident("i1", "medical", 3, "B", reported_at=0))
+    s.cancel(2, "i1")
+    assert s.run().incidents["i1"].cancelled_at == 2

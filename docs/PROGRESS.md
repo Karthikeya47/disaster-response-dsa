@@ -14,3 +14,4 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11 #9 benchmark harness (bench/, drcs bench): sparse/dense Dijkstra variants, A* vs Dijkstra, strategies x policies; CSV+PNG in docs/results. Fixed served/unserved double counting of incidents cancelled on scene. Done, 284 tests.
 - 2026-12-11 demo now shows reroute, isolated zone, cut-off, reconnection, escalation and a false alarm; CLI summary prints cancelled count.
 - 2026-12-11 #12 hardening (Sonnet subagent, reviewed): 84 edge-case tests, invariants over 25 seeded runs, determinism under two hash seeds; fixed cancel-before-report, stale waypoint on redirect, severity type check, CLI file errors. Done.
+- 2026-12-11: #15 HTML replay visualizer (trace recording, --html on demo/simulate, self-contained replay page checked on desktop and mobile). 392 tests green.

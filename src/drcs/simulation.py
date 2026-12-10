@@ -63,6 +63,21 @@ class Trip:
 
 
 @dataclass
+class Trace:
+    """What the visualizer replays.
+
+    ``keyframes`` maps a unit id to ``(time, x, y)`` points; the unit moves in
+    a straight line between consecutive points and stands still otherwise.
+    ``road_changes`` holds ``(time, action, a, b, minutes)``; ``zone_changes``
+    holds ``(time, isolated zones)`` each time the set of zones changes.
+    """
+
+    keyframes: dict[str, list[tuple[float, float, float]]] = field(default_factory=dict)
+    road_changes: list[tuple] = field(default_factory=list)
+    zone_changes: list[tuple[float, list[list[Node]]]] = field(default_factory=list)
+
+
+@dataclass
 class LogEntry:
     time: float
     kind: str
@@ -87,6 +102,7 @@ class SimResult:
     log: list[LogEntry]
     metrics: Metrics
     isolated_zones: list[list[Node]] = field(default_factory=list)
+    trace: Trace = field(default_factory=Trace)
 
 
 class Simulation:
@@ -136,6 +152,10 @@ class Simulation:
         self._isolated: list[list[Node]] = []
         self._isolated_ids: set[int] = set()
         self._roads_changed = True
+        self.trace = Trace()
+        for unit in self.units.values():
+            x, y = graph.coords(unit.location)
+            self.trace.keyframes[unit.id] = [(0, x, y)]
 
     # -- scheduling -------------------------------------------------------
 
@@ -216,7 +236,12 @@ class Simulation:
         if self._roads_changed:
             self._relabel_zones()
         return SimResult(
-            self.incidents, self.units, self.log, self._metrics(), [list(z) for z in self._isolated]
+            self.incidents,
+            self.units,
+            self.log,
+            self._metrics(),
+            [list(z) for z in self._isolated],
+            self.trace,
         )
 
     def _record(self, kind: str, message: str) -> None:
@@ -237,6 +262,7 @@ class Simulation:
 
     def _on_road(self, change: tuple) -> None:
         action, u, v, minutes = change
+        self.trace.road_changes.append((self.now, action, u, v, minutes))
         if action == "blocked":
             self.graph.block(u, v)
             self._record("blocked", f"road {u} - {v} blocked")
@@ -266,6 +292,8 @@ class Simulation:
                 self._isolated.append(comp)
                 self._isolated_ids.add(idx)
         new = {tuple(z) for z in self._isolated}
+        if new != old or not self.trace.zone_changes:
+            self.trace.zone_changes.append((self.now, [list(z) for z in self._isolated]))
         for zone in self._isolated:
             if tuple(zone) not in old:
                 self._record("isolated", f"cut off from every depot: {_names(zone)}")
@@ -334,6 +362,7 @@ class Simulation:
         if inc.status in ("resolved", "cancelled", "pending"):
             if inc.status == "pending":
                 inc.status = "cancelled"  # called off before it was even reported
+                inc.cancelled_at = self.now
             return
         if inc.id in self._waiting:
             self._waiting.remove(inc.id)
@@ -348,6 +377,7 @@ class Simulation:
             unit.status = "idle"
             unit.incident_id = None
         inc.status = "cancelled"
+        inc.cancelled_at = self.now
         self._record("cancelled", f"{inc.id} called off")
 
     # -- trips --------------------------------------------------------------
@@ -363,6 +393,7 @@ class Simulation:
             trip.event = self._schedule(legs[-1][1], "arrived", unit.id)
             self._trips[unit.id] = trip
             return legs[-1][1]
+        self._hold(unit)
         legs = self._legs(path, self.now) or [(path[0], self.now)]  # already on scene
         trip = Trip(unit.id, incident.id, [path[0]], [self.now], legs)
         trip.event = self._schedule(trip.legs[-1][1], "arrived", unit.id)
@@ -380,11 +411,21 @@ class Simulation:
         """Move legs whose time has passed into the trail."""
         while trip.legs and trip.legs[0][1] <= self.now:
             node, t = trip.legs.pop(0)
+            self._keyframe(trip.unit_id, t, *self.graph.coords(node))
             if node == trip.trail[-1]:
                 trip.trail_times[-1] = t  # finished turning back
             else:
                 trip.trail.append(node)
                 trip.trail_times.append(t)
+
+    def _keyframe(self, unit_id: str, t: float, x: float, y: float) -> None:
+        frames = self.trace.keyframes[unit_id]
+        if frames[-1] != (t, x, y):
+            frames.append((t, x, y))
+
+    def _hold(self, unit: Unit) -> None:
+        """Pin a unit that has been standing still up to now, before it moves."""
+        self._keyframe(unit.id, self.now, *self.graph.coords(unit.location))
 
     def _finish_trip(self, unit_id: str) -> Trip:
         trip = self._trips.pop(unit_id)
@@ -402,6 +443,7 @@ class Simulation:
                 best = result
         if best is None:
             return  # no depot reachable: wait on scene
+        self._hold(unit)
         trip = Trip(unit.id, None, [unit.location], [self.now], self._legs(best.path, self.now))
         trip.depot = best.path[-1]
         trip.event = self._schedule(trip.legs[-1][1], "returned", unit.id)
@@ -428,6 +470,9 @@ class Simulation:
         if self.graph.has_road(here, next_node) and self.graph.is_blocked(here, next_node):
             # the road under the unit closed: drive back the way it came
             waypoint, wp_time = here, self.now + (self.now - trip.trail_times[-1])
+            share = (self.now - trip.trail_times[-1]) / max(next_time - trip.trail_times[-1], 1e-9)
+            (x1, y1), (x2, y2) = self.graph.coords(here), self.graph.coords(next_node)
+            self._keyframe(trip.unit_id, self.now, x1 + (x2 - x1) * share, y1 + (y2 - y1) * share)
         else:
             waypoint, wp_time = next_node, next_time
         unit = self.units[trip.unit_id]

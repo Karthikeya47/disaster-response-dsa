@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root {
+  --ground: #e8edf1;
+  --panel: #f6f8fa;
+  --ink: #24364a;
+  --ink-2: #5b6b7c;
+  --rule: #c9d3dc;
+  --road: #9fb0bf;
+  --node: #7d8e9e;
+  --blocked: #d1342f;
+  --slowed: #c98a00;
+  --zone: #52606d;
+  --unit-free: #5b6b7c;
+  --unit-route: #1f6fd1;
+  --unit-scene: #0d8a8c;
+  --unit-home: #6c52c4;
+  --sev1: #f2c9b9; --sev2: #ec9f82; --sev3: #e06b44; --sev4: #c2401f; --sev5: #8a2210;
+  --tape-incident: #e06b44;
+  --tape-dispatch: #1f6fd1;
+  --tape-scene: #0d8a8c;
+  --tape-road: #d1342f;
+  --tape-zone: #52606d;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #121a23; --panel: #18222d; --ink: #e3e9ef; --ink-2: #93a3b3; --rule: #2b3946;
+    --road: #3e5061; --node: #6f8294; --zone: #8a99a8;
+    --unit-free: #8a99a8; --unit-route: #4c93ee; --unit-scene: #2bb3b5; --unit-home: #9a85ea;
+    --sev1: #f6d3c5; --sev2: #f2ac90; --sev3: #ea7c55; --sev4: #da5532; --sev5: #b9351b;
+    --tape-dispatch: #4c93ee; --tape-scene: #2bb3b5; --tape-zone: #8a99a8;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 14px/1.45 var(--body);
+  min-height: 100vh;
+}
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "head head" "map side" "tape tape";
+  gap: 0;
+  height: 100vh;
+  height: 100dvh;
+}
+header {
+  grid-area: head;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+h1 {
+  font: 700 26px/1 var(--display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.clock {
+  font: 500 22px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.clock small { font: 500 11px var(--body); color: var(--ink-2); letter-spacing: 0.08em; margin-right: 8px; }
+.map { grid-area: map; position: relative; min-height: 360px; }
+.map svg { position: absolute; inset: 0 0 44px 0; width: 100%; height: calc(100% - 44px); display: block; }
+.road { stroke: var(--road); stroke-linecap: round; }
+.road.blocked { stroke: var(--blocked); stroke-dasharray: 2 5; }
+.road.slowed { stroke: var(--slowed); stroke-dasharray: 8 4; }
+.node { fill: var(--node); }
+.depot { fill: var(--ground); stroke: var(--ink); }
+.label {
+  fill: var(--ink-2); font-family: var(--body); font-weight: 500;
+  paint-order: stroke; stroke: var(--ground); stroke-linejoin: round;
+}
+.zone { fill: url(#hatch); stroke: var(--zone); stroke-opacity: 0.5; }
+.incident circle.core { stroke: var(--ground); }
+.incident .ring { fill: none; }
+.incident.waiting .ring { animation: pulse 1.6s ease-out infinite; }
+.incident.cutoff .core { stroke: var(--blocked); stroke-dasharray: 3 2; }
+.incident.done { opacity: 0.28; }
+@keyframes pulse { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+.unit rect { stroke: var(--ground); }
+.unit text {
+  fill: #fff; font-family: var(--display); font-weight: 700;
+  text-anchor: middle; dominant-baseline: central; pointer-events: none;
+}
+.legend {
+  position: absolute; left: 16px; bottom: 12px;
+  display: flex; flex-wrap: wrap; gap: 6px 14px;
+  font-size: 12px; color: var(--ink-2);
+  background: color-mix(in srgb, var(--ground) 85%, transparent);
+  padding: 6px 10px; border-radius: 6px;
+}
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.sw.line { height: 3px; border-radius: 2px; }
+aside {
+  grid-area: side;
+  border-left: 1px solid var(--rule);
+  background: var(--panel);
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex; flex-direction: column; gap: 18px;
+}
+h2 {
+  font: 600 15px/1 var(--display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  margin: 0 0 8px;
+}
+.counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.count { border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; }
+.count b { display: block; font: 600 22px/1.1 var(--mono); font-variant-numeric: tabular-nums; }
+.count span { font-size: 11px; color: var(--ink-2); }
+ol, ul { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.row:last-child { border-bottom: 0; }
+.id { font: 500 12px var(--mono); }
+.muted { color: var(--ink-2); }
+.pill { font: 500 11px var(--body); padding: 1px 7px; border-radius: 999px; color: #fff; white-space: nowrap; }
+.empty { color: var(--ink-2); font-size: 13px; padding: 4px 0; }
+.events li { display: grid; grid-template-columns: 46px 1fr; gap: 8px; font-size: 12px; padding: 3px 0; }
+.events time { font: 500 11px var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; padding-top: 1px; }
+footer {
+  grid-area: tape;
+  border-top: 1px solid var(--rule);
+  padding: 10px 20px 14px;
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 14px; align-items: center;
+}
+button, select {
+  font: 500 13px var(--body);
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+button.primary { background: var(--ink); color: var(--ground); border-color: var(--ink); min-width: 84px; }
+button:focus-visible, select:focus-visible, .tape:focus-visible { outline: 2px solid var(--unit-route); outline-offset: 2px; }
+.speed { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12px; }
+.tape { position: relative; height: 46px; cursor: ew-resize; border-radius: 4px; touch-action: none; }
+.tape svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.tick { stroke-width: 2px; }
+.tape .axis { stroke: var(--rule); }
+.tape .ticklabel { fill: var(--ink-2); font: 10px var(--mono); }
+.playhead { stroke: var(--ink); stroke-width: 2px; }
+.playknob { fill: var(--ink); }
+@media (max-width: 860px) {
+  .board {
+    grid-template-columns: 1fr; grid-template-rows: auto auto auto auto;
+    grid-template-areas: "head" "map" "tape" "side"; height: auto;
+  }
+  .map { min-height: 0; }
+  aside { border-left: 0; border-top: 1px solid var(--rule); }
+  header { flex-direction: column; gap: 6px; padding: 12px 16px 8px; }
+  footer { padding: 10px 16px 12px; grid-template-columns: auto auto; }
+  .tape { grid-column: 1 / -1; }
+  .legend { position: static; margin: 0 16px 8px; }
+  .map svg { position: static; height: 62vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .incident.waiting .ring { animation: none; opacity: 0.6; }
+}
+</style>
+</head>
+<body>
+<div class="board">
+  <header>
+    <h1 id="title"></h1>
+    <div class="clock"><small>SIM TIME</small><span id="clock">T+ 0.0 min</span></div>
+  </header>
+  <div class="map" id="map">
+    <svg id="mapsvg" role="img" aria-label="City road map with units and incidents"></svg>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw" style="background:var(--sev5)"></i>severe incident</span>
+      <span><i class="sw" style="background:var(--sev1)"></i>minor incident</span>
+      <span><i class="sw" style="background:var(--unit-route)"></i>unit en route</span>
+      <span><i class="sw" style="background:var(--unit-scene)"></i>unit on scene</span>
+      <span><i class="sw line" style="background:var(--blocked)"></i>blocked road</span>
+      <span><i class="sw" style="background:var(--zone);opacity:.5"></i>cut-off area</span>
+    </div>
+  </div>
+  <aside>
+    <section>
+      <h2>Status</h2>
+      <div class="counts">
+        <div class="count"><b id="c-waiting">0</b><span>waiting</span></div>
+        <div class="count"><b id="c-route">0</b><span>en route</span></div>
+        <div class="count"><b id="c-scene">0</b><span>on scene</span></div>
+        <div class="count"><b id="c-done">0</b><span>resolved</span></div>
+        <div class="count"><b id="c-cut">0</b><span>cut off</span></div>
+        <div class="count"><b id="c-cancel">0</b><span>called off</span></div>
+      </div>
+    </section>
+    <section>
+      <h2>Queue, most urgent first</h2>
+      <ol id="queue"></ol>
+    </section>
+    <section>
+      <h2>Units</h2>
+      <ul id="units"></ul>
+    </section>
+    <section>
+      <h2>Latest events</h2>
+      <ol class="events" id="events"></ol>
+    </section>
+  </aside>
+  <footer>
+    <button class="primary" id="play" type="button">Play</button>
+    <label class="speed">Speed
+      <select id="speed">
+        <option value="2">2 min/s</option>
+        <option value="5" selected>5 min/s</option>
+        <option value="10">10 min/s</option>
+        <option value="20">20 min/s</option>
+      </select>
+    </label>
+    <div class="tape" id="tape" tabindex="0" role="slider" aria-label="Simulation time"
+         aria-valuemin="0"><svg id="tapesvg"></svg></div>
+  </footer>
+</div>
+<script id="replay-data" type="application/json">__DATA__</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("replay-data").textContent);
+  const NS = "http://www.w3.org/2000/svg";
+  const AGING = 20;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const html = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const fmt = (t) => t.toFixed(1);
+  const sevVar = (s) => `var(--sev${s})`;
+  const KIND = { medical: "M", fire: "F", rescue: "R" };
+
+  $("title").textContent = D.title;
+  document.title = D.title;
+  const END = Math.max(D.end, 1);
+
+  // ---- map geometry -----------------------------------------------------
+  const pos = {};
+  for (const n of D.nodes) pos[n.id] = [n.x, n.y];
+  const xs = D.nodes.map((n) => n.x), ys = D.nodes.map((n) => n.y);
+  let spacing = Infinity;
+  for (const r of D.roads) {
+    const [x1, y1] = pos[r.a], [x2, y2] = pos[r.b];
+    spacing = Math.min(spacing, Math.hypot(x1 - x2, y1 - y2) || Infinity);
+  }
+  if (!isFinite(spacing)) spacing = 1;
+  const pad = spacing * 0.9;
+  const minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad;
+  const w = Math.max(...xs) - Math.min(...xs) + 2 * pad, h = Math.max(...ys) - Math.min(...ys) + 2 * pad;
+  const svg = $("mapsvg");
+  svg.setAttribute("viewBox", `${minX} ${minY} ${w} ${h}`);
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const defs = el("defs", {}, svg);
+  const pat = el("pattern", { id: "hatch", patternUnits: "userSpaceOnUse", width: spacing / 6, height: spacing / 6, patternTransform: "rotate(45)" }, defs);
+  el("rect", { width: spacing / 6, height: spacing / 6, fill: "var(--zone)", "fill-opacity": 0.08 }, pat);
+  el("line", { x1: 0, y1: 0, x2: 0, y2: spacing / 6, stroke: "var(--zone)", "stroke-width": spacing / 30, "stroke-opacity": 0.55 }, pat);
+
+  const zoneLayer = el("g", {}, svg);
+  const roadLayer = el("g", {}, svg);
+  const nodeLayer = el("g", {}, svg);
+  const incLayer = el("g", {}, svg);
+  const unitLayer = el("g", {}, svg);
+  const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  const roadEls = {};
+  for (const r of D.roads) {
+    const [x1, y1] = pos[r.a], [x2, y2] = pos[r.b];
+    roadEls[key(r.a, r.b)] = el("line", { class: "road", x1, y1, x2, y2, "stroke-width": 3, "vector-effect": "non-scaling-stroke" }, roadLayer);
+  }
+  const depots = new Set(D.depots);
+  const showLabels = D.nodes.length <= 40;
+  const r0 = spacing * 0.08;
+  for (const n of D.nodes) {
+    if (depots.has(n.id)) {
+      const s = spacing * 0.32;
+      el("rect", { class: "depot", x: n.x - s / 2, y: n.y - s / 2, width: s, height: s, rx: s * 0.18, "stroke-width": 2, "vector-effect": "non-scaling-stroke" }, nodeLayer);
+    } else {
+      el("circle", { class: "node", cx: n.x, cy: n.y, r: r0 }, nodeLayer);
+    }
+    if (showLabels || depots.has(n.id)) {
+      const t = el("text", { class: "label", x: n.x, y: n.y + spacing * 0.3, "text-anchor": "middle", "font-size": spacing * 0.13, "stroke-width": spacing * 0.04 }, nodeLayer);
+      t.textContent = n.id;
+    }
+  }
+
+  // incidents
+  const incEls = {};
+  const ir = spacing * 0.15;
+  for (const inc of D.incidents) {
+    const [x, y] = pos[inc.location];
+    const g = el("g", { class: "incident" }, incLayer);
+    const ring = el("circle", { class: "ring", cx: x, cy: y, r: ir, stroke: sevVar(inc.severity), "stroke-width": 2, "vector-effect": "non-scaling-stroke", style: `transform-origin:${x}px ${y}px` }, g);
+    const core = el("circle", { class: "core", cx: x, cy: y, r: ir, fill: sevVar(inc.severity), "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }, g);
+    const tip = el("title", {}, g);
+    tip.textContent = `${inc.id}: ${inc.kind}, severity ${inc.severity}`;
+    incEls[inc.id] = { g, ring, core };
+  }
+  // units: offset a little so a unit on scene does not hide its incident
+  const unitEls = {};
+  const us = spacing * 0.24;
+  for (const u of D.units) {
+    const g = el("g", { class: "unit" }, unitLayer);
+    const rect = el("rect", { x: -us / 2, y: -us / 2, width: us, height: us, rx: us * 0.22, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }, g);
+    const t = el("text", { "font-size": us * 0.62 }, g);
+    t.textContent = KIND[u.kind] || "?";
+    const tip = el("title", {}, g);
+    tip.textContent = u.id;
+    unitEls[u.id] = { g, rect };
+  }
+
+  // ---- state at time t --------------------------------------------------
+  function unitPos(id, t) {
+    const f = D.keyframes[id];
+    if (t <= f[0][0]) return [f[0][1], f[0][2]];
+    let lo = 0, hi = f.length - 1;
+    if (t >= f[hi][0]) return [f[hi][1], f[hi][2]];
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (f[mid][0] <= t) lo = mid; else hi = mid; }
+    const a = f[lo], b = f[hi], s = (t - a[0]) / Math.max(b[0] - a[0], 1e-9);
+    return [a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s];
+  }
+  function incStatus(inc, t) {
+    if (t < inc.reported_at) return "hidden";
+    if (inc.cancelled_at !== null && t >= inc.cancelled_at) return "cancelled";
+    if (inc.resolved_at !== null && t >= inc.resolved_at) return "resolved";
+    if (inc.arrived_at !== null && t >= inc.arrived_at) return "scene";
+    if (inc.dispatched_at !== null && t >= inc.dispatched_at) return "route";
+    return "waiting";
+  }
+  function roadState(t) {
+    const blocked = new Set(), slowed = new Set();
+    for (const [time, action, a, b] of D.road_changes) {
+      if (time > t) break;
+      const k = key(a, b);
+      if (action === "blocked") blocked.add(k);
+      else if (action === "cleared") blocked.delete(k);
+      else slowed.add(k);
+    }
+    return { blocked, slowed };
+  }
+  function zonesAt(t) {
+    let z = [];
+    for (const [time, zones] of D.zone_changes) { if (time > t) break; z = zones; }
+    return z;
+  }
+  const byUnit = {};
+  for (const inc of D.incidents) if (inc.unit_id) (byUnit[inc.unit_id] = byUnit[inc.unit_id] || []).push(inc);
+  function unitStatus(u, t) {
+    for (const inc of byUnit[u.id] || []) {
+      const s = incStatus(inc, t);
+      if (s === "route") return ["route", `to ${inc.id}`];
+      if (s === "scene") return ["scene", `at ${inc.id}`];
+    }
+    const [x, y] = unitPos(u.id, t), [x2, y2] = unitPos(u.id, t + 0.05);
+    if (x !== x2 || y !== y2) return ["home", "returning"];
+    return ["free", "available"];
+  }
+  const UNIT_COLOR = { free: "var(--unit-free)", route: "var(--unit-route)", scene: "var(--unit-scene)", home: "var(--unit-home)" };
+  const UNIT_LABEL = { free: "available", route: "en route", scene: "on scene", home: "returning" };
+
+  let lastZoneKey = "";
+  function render(t) {
+    $("clock").textContent = `T+ ${fmt(t)} min`;
+    const { blocked, slowed } = roadState(t);
+    for (const [k, line] of Object.entries(roadEls)) {
+      line.setAttribute("class", "road" + (blocked.has(k) ? " blocked" : slowed.has(k) ? " slowed" : ""));
+    }
+    const zones = zonesAt(t);
+    const zk = JSON.stringify(zones);
+    const cut = new Set(zones.flat());
+    if (zk !== lastZoneKey) {
+      lastZoneKey = zk;
+      zoneLayer.replaceChildren();
+      const s = spacing * 0.9;
+      for (const node of cut) {
+        const [x, y] = pos[node];
+        el("rect", { class: "zone", x: x - s / 2, y: y - s / 2, width: s, height: s, rx: s * 0.12, "stroke-width": 1, "vector-effect": "non-scaling-stroke" }, zoneLayer);
+      }
+    }
+    const counts = { waiting: 0, route: 0, scene: 0, resolved: 0, cut: 0, cancelled: 0 };
+    const queue = [];
+    for (const inc of D.incidents) {
+      const s = incStatus(inc, t);
+      const e = incEls[inc.id];
+      e.g.style.display = s === "hidden" ? "none" : "";
+      const isCut = s === "waiting" && cut.has(inc.location);
+      e.g.setAttribute("class", "incident " + (s === "waiting" ? "waiting" : "") + (isCut ? " cutoff" : "") + (s === "resolved" || s === "cancelled" ? " done" : ""));
+      if (s === "hidden") continue;
+      if (s === "waiting") { counts.waiting++; if (isCut) counts.cut++; queue.push(inc); }
+      else if (s === "route") counts.route++;
+      else if (s === "scene") counts.scene++;
+      else if (s === "resolved") counts.resolved++;
+      else counts.cancelled++;
+    }
+    $("c-waiting").textContent = counts.waiting;
+    $("c-route").textContent = counts.route;
+    $("c-scene").textContent = counts.scene;
+    $("c-done").textContent = counts.resolved;
+    $("c-cut").textContent = counts.cut;
+    $("c-cancel").textContent = counts.cancelled;
+
+    queue.sort((a, b) => (a.reported_at - a.severity * AGING) - (b.reported_at - b.severity * AGING) || a.reported_at - b.reported_at || (a.id < b.id ? -1 : 1));
+    $("queue").innerHTML = queue.length
+      ? queue.slice(0, 8).map((inc) => `<li class="row"><span class="id">${html(inc.id)}</span><span>${html(inc.kind)} at ${html(inc.location)}${cut.has(inc.location) ? ' <span class="muted">(cut off)</span>' : ""}</span><span class="pill" style="background:${sevVar(inc.severity)}">sev ${inc.severity}</span></li>`).join("") + (queue.length > 8 ? `<li class="empty">and ${queue.length - 8} more</li>` : "")
+      : '<li class="empty">No incident is waiting.</li>';
+
+    const rows = [];
+    // units float just above their position; units sharing a spot sit side by side
+    const spots = {};
+    const placed = D.units.map((u) => {
+      const p = unitPos(u.id, t);
+      const k = `${p[0].toFixed(2)},${p[1].toFixed(2)}`;
+      (spots[k] = spots[k] || []).push(u.id);
+      return [u, p, k];
+    });
+    for (const [u, [x, y], k] of placed) {
+      const group = spots[k], i = group.indexOf(u.id);
+      const dx = (i - (group.length - 1) / 2) * us * 1.15;
+      const [st, what] = unitStatus(u, t);
+      unitEls[u.id].g.setAttribute("transform", `translate(${x + dx} ${y - spacing * 0.3})`);
+      unitEls[u.id].rect.setAttribute("fill", UNIT_COLOR[st]);
+      rows.push(`<li class="row"><span class="id">${html(u.id)}</span><span class="muted">${html(what)}</span><span class="pill" style="background:${UNIT_COLOR[st]}">${UNIT_LABEL[st]}</span></li>`);
+    }
+    $("units").innerHTML = rows.join("");
+
+    const recent = [];
+    for (let i = D.log.length - 1; i >= 0 && recent.length < 8; i--) if (D.log[i].time <= t) recent.push(D.log[i]);
+    $("events").innerHTML = recent.length
+      ? recent.map((e) => `<li><time>${fmt(e.time)}</time><span>${html(e.message)}</span></li>`).join("")
+      : '<li class="empty">Press Play to start the replay.</li>';
+    drawPlayhead(t);
+    $("tape").setAttribute("aria-valuenow", fmt(t));
+    $("tape").setAttribute("aria-valuetext", `${fmt(t)} minutes`);
+  }
+
+  // ---- event tape ---------------------------------------------------------
+  const TAPE_KIND = {
+    reported: "incident", escalated: "incident", cancelled: "incident",
+    dispatched: "dispatch", rerouted: "dispatch", returning: "dispatch",
+    arrived: "scene", resolved: "scene", returned: "scene", stopped: "scene", abandoned: "dispatch",
+    blocked: "road", cleared: "road", reweighted: "road",
+    isolated: "zone", reconnected: "zone", cut_off: "zone",
+  };
+  const tape = $("tapesvg");
+  tape.setAttribute("aria-valuemax", fmt(END));
+  $("tape").setAttribute("aria-valuemax", fmt(END));
+  let playhead, knob, tapeW = 0;
+  function drawTape() {
+    tapeW = tape.clientWidth || 600;
+    tape.replaceChildren();
+    tape.setAttribute("viewBox", `0 0 ${tapeW} 46`);
+    const rows = ["incident", "dispatch", "scene", "road", "zone"];
+    el("line", { class: "axis", x1: 0, x2: tapeW, y1: 32, y2: 32 }, tape);
+    for (const e of D.log) {
+      const kind = TAPE_KIND[e.kind] || "scene";
+      const row = rows.indexOf(kind);
+      const x = (e.time / END) * tapeW;
+      el("line", { class: "tick", x1: x, x2: x, y1: 4 + row * 5, y2: 8 + row * 5, stroke: `var(--tape-${kind})` }, tape);
+    }
+    const step = END > 300 ? 60 : END > 120 ? 30 : END > 40 ? 10 : 5;
+    for (let m = 0; m <= END; m += step) {
+      const x = (m / END) * tapeW;
+      el("line", { class: "axis", x1: x, x2: x, y1: 30, y2: 34 }, tape);
+      const lab = el("text", { class: "ticklabel", x, y: 45, "text-anchor": m === 0 ? "start" : "middle" }, tape);
+      lab.textContent = `${m}`;
+    }
+    playhead = el("line", { class: "playhead", x1: 0, x2: 0, y1: 0, y2: 34 }, tape);
+    knob = el("circle", { class: "playknob", cx: 0, cy: 32, r: 5 }, tape);
+  }
+  function drawPlayhead(t) {
+    if (!playhead) return;
+    const x = (t / END) * tapeW;
+    playhead.setAttribute("x1", x); playhead.setAttribute("x2", x); knob.setAttribute("cx", x);
+  }
+
+  // ---- playback -----------------------------------------------------------
+  let t = 0, playing = false, last = 0;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function setTime(v) { t = Math.min(Math.max(v, 0), END); render(t); }
+  function frame(now) {
+    if (!playing) return;
+    const dt = (now - last) / 1000; last = now;
+    setTime(t + dt * Number($("speed").value));
+    if (t >= END) { stop(); return; }
+    requestAnimationFrame(frame);
+  }
+  function play() {
+    if (t >= END) setTime(0);
+    playing = true; $("play").textContent = "Pause"; last = performance.now(); requestAnimationFrame(frame);
+  }
+  function stop() { playing = false; $("play").textContent = t >= END ? "Replay" : "Play"; }
+  $("play").addEventListener("click", () => (playing ? stop() : play()));
+  const tapeBox = $("tape");
+  const scrub = (ev) => {
+    const r = tapeBox.getBoundingClientRect();
+    setTime(((ev.clientX - r.left) / r.width) * END);
+  };
+  tapeBox.addEventListener("pointerdown", (ev) => { tapeBox.setPointerCapture(ev.pointerId); stop(); scrub(ev); });
+  tapeBox.addEventListener("pointermove", (ev) => { if (tapeBox.hasPointerCapture(ev.pointerId)) scrub(ev); });
+  tapeBox.addEventListener("keydown", (ev) => {
+    const big = ev.shiftKey ? 10 : 1;
+    if (ev.key === "ArrowRight") { setTime(t + big); ev.preventDefault(); }
+    else if (ev.key === "ArrowLeft") { setTime(t - big); ev.preventDefault(); }
+    else if (ev.key === "Home") { setTime(0); ev.preventDefault(); }
+    else if (ev.key === "End") { setTime(END); ev.preventDefault(); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === " " && ev.target === document.body) { ev.preventDefault(); playing ? stop() : play(); }
+  });
+  window.addEventListener("resize", () => { drawTape(); drawPlayhead(t); });
+  drawTape();
+  setTime(0);
+  if (reduce) stop();
+})();
+</script>
+</body>
+</html>

@@ -56,8 +56,18 @@ def cmd_demo(args: argparse.Namespace) -> int:
     sim = build_simulation(
         city, scenario, STRATEGIES[args.strategy](), ROUTERS[args.router], policy=args.policy
     )
-    print(format_result(sim.run()))
+    result = sim.run()
+    print(format_result(result))
+    _maybe_html(args, city, result, "Demo disaster replay")
     return 0
+
+
+def _maybe_html(args: argparse.Namespace, city, result, title: str) -> None:
+    if args.html:
+        from drcs.visualize import write_html
+
+        write_html(city, result, args.html, f"{title} ({args.strategy}, {args.router})")
+        print(f"wrote {args.html}")
 
 
 def cmd_generate_city(args: argparse.Namespace) -> int:
@@ -88,14 +98,17 @@ def cmd_generate_scenario(args: argparse.Namespace) -> int:
 
 
 def cmd_simulate(args: argparse.Namespace) -> int:
+    city = load_city(args.city)
     sim = build_simulation(
-        load_city(args.city),
+        city,
         load_scenario(args.scenario),
         STRATEGIES[args.strategy](),
         ROUTERS[args.router],
         policy=args.policy,
     )
-    print(format_result(sim.run()))
+    result = sim.run()
+    print(format_result(result))
+    _maybe_html(args, city, result, "Disaster replay")
     return 0
 
 
@@ -194,6 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     demo.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
     demo.add_argument("--strategy", choices=sorted(STRATEGIES), default=PriorityGreedy.name)
     demo.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
+    demo.add_argument("--html", help="also write a replay page to this file")
     demo.set_defaults(func=cmd_demo)
 
     gc = sub.add_parser("generate-city", help="write a seeded synthetic city")
@@ -221,6 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--strategy", choices=sorted(STRATEGIES), default=PriorityGreedy.name)
     sm.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
     sm.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
+    sm.add_argument("--html", help="also write a replay page to this file")
     sm.set_defaults(func=cmd_simulate)
 
     cp = sub.add_parser("compare", help="run every strategy on the same scenarios")

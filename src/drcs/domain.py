@@ -33,6 +33,7 @@ class Incident:
     dispatched_at: float | None = None
     arrived_at: float | None = None
     resolved_at: float | None = None
+    cancelled_at: float | None = None
     route: list[Node] = field(default_factory=list)
 
     def __post_init__(self) -> None:
