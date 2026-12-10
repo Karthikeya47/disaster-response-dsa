@@ -28,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from drcs.algorithms import astar as astar_module
 from drcs.algorithms.connectivity import components
 from drcs.algorithms.dijkstra import PathResult, dijkstra
 from drcs.domain import DEFAULT_AGING_MINUTES, Incident, Unit, check_severity, urgency_key
@@ -119,6 +120,7 @@ class Simulation:
         self.graph = graph
         self.strategy = strategy
         self.router = router
+        self._speed: float | None = None  # cached max_speed for the A* router
         self.units = HashMap()  # unit id -> Unit
         for unit in units:
             if unit.id in self.units:
@@ -273,8 +275,20 @@ class Simulation:
             self.graph.set_weight(u, v, minutes)
             self._record("reweighted", f"road {u} - {v} now takes {minutes:g} min")
         self._roads_changed = True
+        self._speed = None  # a cleared or faster road can raise the A* bound
         for unit_id in list(self._trips):
             self._replan(self._trips[unit_id])
+
+    def _route(self, source: Node, target: Node) -> PathResult:
+        """One router call. For A*, the fastest-road scan runs once per road state.
+
+        O(route search); the first A* query after a road change adds O(V + E).
+        """
+        if self.router is astar_module.astar:
+            if self._speed is None:
+                self._speed = astar_module.max_speed(self.graph)
+            return astar_module.astar(self.graph, source, target, self._speed)
+        return self.router(self.graph, source, target)
 
     # -- isolated zones -----------------------------------------------------
 
@@ -443,7 +457,7 @@ class Simulation:
             return
         best: PathResult | None = None
         for depot in self.depots:
-            result = self.router(self.graph, unit.location, depot)
+            result = self._route(unit.location, depot)
             if result.distance < (best.distance if best else float("inf")):
                 best = result
         if best is None:
@@ -485,7 +499,7 @@ class Simulation:
             self._replan_return(trip, unit, waypoint, wp_time)
             return
         inc = self.incidents[trip.incident_id]
-        result = self.router(self.graph, waypoint, inc.location)
+        result = self._route(waypoint, inc.location)
         if result.distance == float("inf"):
             self._stop_trip(trip, waypoint, wp_time)
             inc.status = "waiting"
@@ -507,7 +521,7 @@ class Simulation:
         )
 
     def _replan_return(self, trip: Trip, unit: Unit, waypoint: Node, wp_time: float) -> None:
-        result = self.router(self.graph, waypoint, trip.depot)
+        result = self._route(waypoint, trip.depot)
         if result.distance == float("inf"):
             self._stop_trip(trip, waypoint, wp_time)
             unit.status = "en_route"  # not free until it reaches the waypoint
@@ -547,10 +561,7 @@ class Simulation:
         if not idle or not waiting:
             return
 
-        def route(src: Node, dst: Node) -> PathResult:
-            return self.router(self.graph, src, dst)
-
-        for a in self.strategy.choose(waiting, idle, route):
+        for a in self.strategy.choose(waiting, idle, self._route):
             unit, inc = a.unit, a.incident
             self._waiting.remove(inc.id)
             unit.status = "en_route"

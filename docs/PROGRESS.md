@@ -19,3 +19,4 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11: improvement - benchmark CSVs written with LF so reruns are byte-identical on Windows. 392 tests green.
 - 2026-12-11: improvement - A* reports heap_pushes and max_frontier like dijkstra; docs timings refreshed to the latest bench run. 393 tests green.
 - 2026-12-11: improvement - return policy now also sends home units freed by cancellation or a stop; strategies benchmark rerun (return column moved by under 0.1 min). 396 tests green.
+- 2026-12-11: improvement - simulator caches the A* speed bound per road state instead of rescanning every query. 398 tests green.
