@@ -121,3 +121,11 @@ def test_incident_events_for_unknown_ids_or_bad_severity_are_rejected():
         s.escalate(1, "ghost", 4)
     with pytest.raises(ValueError):
         s.escalate(1, "i1", 9)
+
+
+def test_incident_cancelled_on_scene_counts_as_cancelled_not_served():
+    s = sim()
+    s.report(Incident("i1", "medical", 3, "A", reported_at=0))
+    s.cancel(7, "i1")
+    m = s.run().metrics
+    assert (m.served, m.unserved, m.cancelled) == (0, 0, 1)

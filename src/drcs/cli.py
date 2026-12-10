@@ -174,6 +174,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    try:
+        from bench.run import run
+    except ImportError as exc:  # bench/ lives at the repo root, beside src/
+        raise SystemExit(f"bench: run from the repository root ({exc})") from exc
+    for path in run(args.out, quick=args.quick):
+        print(f"wrote {path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="drcs",
@@ -220,6 +230,11 @@ def build_parser() -> argparse.ArgumentParser:
     cp.add_argument("--scenario", help="scenario file used with --city")
     cp.add_argument("--policy", choices=POLICIES, default="stay", help="after an incident")
     cp.set_defaults(func=cmd_compare)
+
+    bn = sub.add_parser("bench", help="run the benchmarks behind the report (needs matplotlib)")
+    bn.add_argument("--out", default="docs/results", help="directory for CSV and PNG files")
+    bn.add_argument("--quick", action="store_true", help="tiny sizes, for a smoke test")
+    bn.set_defaults(func=cmd_bench)
     return parser
 
 

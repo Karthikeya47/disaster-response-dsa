@@ -520,7 +520,11 @@ class Simulation:
     # -- metrics ----------------------------------------------------------
 
     def _metrics(self) -> Metrics:
-        served = [i for i in self.incidents.values() if i.arrived_at is not None]
+        served = [
+            i
+            for i in self.incidents.values()
+            if i.arrived_at is not None and i.status != "cancelled"
+        ]
         m = Metrics(
             served=len(served),
             unserved=len(self.incidents) - len(served),

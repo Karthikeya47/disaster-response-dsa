@@ -1,0 +1,16 @@
+vertices,edges,variant,median_ms,max_frontier,pushes
+50,578,indexed heap,0.301,43,50
+50,578,lazy heap,0.316,81,108
+50,578,array O(V^2),0.257,0,0
+100,2485,indexed heap,1.088,94,100
+100,2485,lazy heap,1.228,248,294
+100,2485,array O(V^2),1.016,0,0
+200,9980,indexed heap,3.883,192,200
+200,9980,lazy heap,4.432,568,651
+200,9980,array O(V^2),4.202,0,0
+300,22341,indexed heap,8.266,289,300
+300,22341,lazy heap,8.743,879,985
+300,22341,array O(V^2),9.634,0,0
+400,39818,indexed heap,14.118,391,400
+400,39818,lazy heap,15.249,1226,1328
+400,39818,array O(V^2),17.036,0,0
