@@ -1,0 +1,395 @@
+{
+  "incidents": [
+    {
+      "id": "INC-001",
+      "kind": "rescue",
+      "severity": 4,
+      "location": "N1-5",
+      "reported_at": 0.4
+    },
+    {
+      "id": "INC-002",
+      "kind": "fire",
+      "severity": 4,
+      "location": "N9-3",
+      "reported_at": 3.9
+    },
+    {
+      "id": "INC-003",
+      "kind": "fire",
+      "severity": 5,
+      "location": "N6-5",
+      "reported_at": 4.6
+    },
+    {
+      "id": "INC-004",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N3-8",
+      "reported_at": 5.1
+    },
+    {
+      "id": "INC-005",
+      "kind": "medical",
+      "severity": 5,
+      "location": "N6-4",
+      "reported_at": 5.2
+    },
+    {
+      "id": "INC-006",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N7-6",
+      "reported_at": 5.5
+    },
+    {
+      "id": "INC-007",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N9-7",
+      "reported_at": 16.9
+    },
+    {
+      "id": "INC-008",
+      "kind": "fire",
+      "severity": 3,
+      "location": "N2-2",
+      "reported_at": 24.2
+    },
+    {
+      "id": "INC-009",
+      "kind": "medical",
+      "severity": 4,
+      "location": "N8-7",
+      "reported_at": 33.5
+    },
+    {
+      "id": "INC-010",
+      "kind": "fire",
+      "severity": 1,
+      "location": "N8-5",
+      "reported_at": 39.0
+    },
+    {
+      "id": "INC-011",
+      "kind": "fire",
+      "severity": 4,
+      "location": "N6-7",
+      "reported_at": 39.4
+    },
+    {
+      "id": "INC-012",
+      "kind": "rescue",
+      "severity": 2,
+      "location": "N9-5",
+      "reported_at": 39.9
+    },
+    {
+      "id": "INC-013",
+      "kind": "medical",
+      "severity": 1,
+      "location": "N9-2",
+      "reported_at": 41.2
+    },
+    {
+      "id": "INC-014",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N7-5",
+      "reported_at": 41.6
+    },
+    {
+      "id": "INC-015",
+      "kind": "medical",
+      "severity": 2,
+      "location": "N6-5",
+      "reported_at": 42.0
+    },
+    {
+      "id": "INC-016",
+      "kind": "medical",
+      "severity": 1,
+      "location": "N2-5",
+      "reported_at": 45.9
+    },
+    {
+      "id": "INC-017",
+      "kind": "fire",
+      "severity": 4,
+      "location": "N2-9",
+      "reported_at": 52.2
+    },
+    {
+      "id": "INC-018",
+      "kind": "medical",
+      "severity": 2,
+      "location": "N7-4",
+      "reported_at": 68.6
+    },
+    {
+      "id": "INC-019",
+      "kind": "medical",
+      "severity": 5,
+      "location": "N8-5",
+      "reported_at": 76.0
+    },
+    {
+      "id": "INC-020",
+      "kind": "fire",
+      "severity": 5,
+      "location": "N0-0",
+      "reported_at": 77.9
+    },
+    {
+      "id": "INC-021",
+      "kind": "medical",
+      "severity": 4,
+      "location": "N9-6",
+      "reported_at": 78.8
+    },
+    {
+      "id": "INC-022",
+      "kind": "fire",
+      "severity": 1,
+      "location": "N7-2",
+      "reported_at": 80.2
+    },
+    {
+      "id": "INC-023",
+      "kind": "medical",
+      "severity": 5,
+      "location": "N6-2",
+      "reported_at": 80.9
+    },
+    {
+      "id": "INC-024",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N2-5",
+      "reported_at": 82.7
+    },
+    {
+      "id": "INC-025",
+      "kind": "rescue",
+      "severity": 3,
+      "location": "N4-6",
+      "reported_at": 89.2
+    },
+    {
+      "id": "INC-026",
+      "kind": "medical",
+      "severity": 1,
+      "location": "N7-0",
+      "reported_at": 89.2
+    },
+    {
+      "id": "INC-027",
+      "kind": "fire",
+      "severity": 3,
+      "location": "N5-9",
+      "reported_at": 97.5
+    },
+    {
+      "id": "INC-028",
+      "kind": "fire",
+      "severity": 4,
+      "location": "N8-2",
+      "reported_at": 100.2
+    },
+    {
+      "id": "INC-029",
+      "kind": "medical",
+      "severity": 3,
+      "location": "N1-1",
+      "reported_at": 115.6
+    },
+    {
+      "id": "INC-030",
+      "kind": "fire",
+      "severity": 4,
+      "location": "N3-2",
+      "reported_at": 117.3
+    },
+    {
+      "id": "INC-031",
+      "kind": "medical",
+      "severity": 5,
+      "location": "N0-9",
+      "reported_at": 129.9
+    },
+    {
+      "id": "INC-032",
+      "kind": "medical",
+      "severity": 1,
+      "location": "N0-1",
+      "reported_at": 137.2
+    },
+    {
+      "id": "INC-033",
+      "kind": "fire",
+      "severity": 2,
+      "location": "N3-4",
+      "reported_at": 137.5
+    },
+    {
+      "id": "INC-034",
+      "kind": "medical",
+      "severity": 3,
+      "location": "N4-5",
+      "reported_at": 142.0
+    },
+    {
+      "id": "INC-035",
+      "kind": "medical",
+      "severity": 2,
+      "location": "N3-2",
+      "reported_at": 150.4
+    },
+    {
+      "id": "INC-036",
+      "kind": "fire",
+      "severity": 2,
+      "location": "N3-4",
+      "reported_at": 150.8
+    },
+    {
+      "id": "INC-037",
+      "kind": "fire",
+      "severity": 2,
+      "location": "N9-1",
+      "reported_at": 152.5
+    },
+    {
+      "id": "INC-038",
+      "kind": "medical",
+      "severity": 3,
+      "location": "N0-3",
+      "reported_at": 162.3
+    },
+    {
+      "id": "INC-039",
+      "kind": "medical",
+      "severity": 2,
+      "location": "N2-4",
+      "reported_at": 169.0
+    },
+    {
+      "id": "INC-040",
+      "kind": "medical",
+      "severity": 2,
+      "location": "N9-5",
+      "reported_at": 170.1
+    }
+  ],
+  "road_events": [
+    {
+      "time": 1.5,
+      "action": "blocked",
+      "a": "N0-4",
+      "b": "N1-4"
+    },
+    {
+      "time": 6.8,
+      "action": "blocked",
+      "a": "N2-4",
+      "b": "N3-4"
+    },
+    {
+      "time": 10.6,
+      "action": "blocked",
+      "a": "N3-3",
+      "b": "N4-3"
+    },
+    {
+      "time": 55.9,
+      "action": "blocked",
+      "a": "N5-8",
+      "b": "N5-9"
+    },
+    {
+      "time": 57.8,
+      "action": "blocked",
+      "a": "N0-2",
+      "b": "N1-2"
+    },
+    {
+      "time": 69.0,
+      "action": "cleared",
+      "a": "N3-3",
+      "b": "N4-3"
+    },
+    {
+      "time": 98.0,
+      "action": "reweighted",
+      "a": "N3-1",
+      "b": "N4-1",
+      "minutes": 7.9
+    },
+    {
+      "time": 116.7,
+      "action": "blocked",
+      "a": "N6-4",
+      "b": "N7-4"
+    },
+    {
+      "time": 126.8,
+      "action": "blocked",
+      "a": "N7-7",
+      "b": "N7-8"
+    },
+    {
+      "time": 133.9,
+      "action": "blocked",
+      "a": "N2-2",
+      "b": "N3-2"
+    },
+    {
+      "time": 143.6,
+      "action": "blocked",
+      "a": "N9-4",
+      "b": "N9-5"
+    },
+    {
+      "time": 155.5,
+      "action": "cleared",
+      "a": "N6-4",
+      "b": "N7-4"
+    },
+    {
+      "time": 156.5,
+      "action": "cleared",
+      "a": "N2-2",
+      "b": "N3-2"
+    },
+    {
+      "time": 157.6,
+      "action": "blocked",
+      "a": "N0-2",
+      "b": "N0-3"
+    },
+    {
+      "time": 164.8,
+      "action": "cleared",
+      "a": "N9-4",
+      "b": "N9-5"
+    },
+    {
+      "time": 173.2,
+      "action": "blocked",
+      "a": "N6-7",
+      "b": "N6-8"
+    },
+    {
+      "time": 191.8,
+      "action": "cleared",
+      "a": "N6-7",
+      "b": "N6-8"
+    },
+    {
+      "time": 210.5,
+      "action": "cleared",
+      "a": "N0-2",
+      "b": "N0-3"
+    }
+  ]
+}
