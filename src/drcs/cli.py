@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from drcs.algorithms.astar import astar
 from drcs.algorithms.dijkstra import dijkstra
 from drcs.demo import demo_city, demo_incidents, demo_units
 from drcs.generate import generate_city, generate_scenario
-from drcs.scenario_io import build_simulation, load_city, load_scenario, save_city, save_scenario
+from drcs.scenario_io import (
+    City,
+    Scenario,
+    build_simulation,
+    load_city,
+    load_scenario,
+    save_city,
+    save_scenario,
+)
 from drcs.simulation import SimResult, Simulation
-from drcs.strategies import PriorityGreedy
+from drcs.strategies import STRATEGIES, PriorityGreedy
 
 
 def format_result(result: SimResult) -> str:
@@ -49,9 +57,6 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return 0
 
 
-STRATEGIES = {PriorityGreedy.name: PriorityGreedy}
-
-
 def cmd_generate_city(args: argparse.Namespace) -> int:
     city = generate_city(args.size, args.seed, removal=args.removal, depots=args.depots)
     save_city(city, args.output)
@@ -84,6 +89,75 @@ def cmd_simulate(args: argparse.Namespace) -> int:
         ROUTERS[args.router],
     )
     print(format_result(sim.run()))
+    return 0
+
+
+COMPARE_COLUMNS = ("mean resp", "worst resp", "mean sev5", "mean sev4", "served", "unserved")
+
+
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _cell(value: float | None) -> str:
+    return "-" if value is None else f"{value:.1f}"
+
+
+def compare_strategies(runs: list[Callable[[], tuple[City, Scenario]]]) -> str:
+    """Run every strategy on each fresh (city, scenario) and tabulate the means.
+
+    ``runs`` holds one factory per seed; a factory is called once per strategy
+    because a simulation mutates its graph, units and incidents. Metrics are
+    averaged over seeds (response figures over the seeds where they exist).
+    O(S * R * sim) for S strategies, R runs and the cost of one simulation.
+    """
+    header = f"{'strategy':<16}" + "".join(f"{c:>12}" for c in COMPARE_COLUMNS)
+    lines = [header, "-" * len(header)]
+    for name in sorted(STRATEGIES):
+        columns: list[list[float]] = [[] for _ in COMPARE_COLUMNS]
+        for make in runs:
+            city, scenario = make()
+            m = build_simulation(city, scenario, STRATEGIES[name](), dijkstra).run().metrics
+            values = (
+                m.mean_response,
+                m.max_response,
+                m.mean_response_by_severity.get(5),
+                m.mean_response_by_severity.get(4),
+                m.served,
+                m.unserved,
+            )
+            for column, value in zip(columns, values, strict=True):
+                if value is not None:
+                    column.append(value)
+        lines.append(f"{name:<16}" + "".join(f"{_cell(_mean(c)):>12}" for c in columns))
+    return "\n".join(lines)
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    if (args.city is None) != (args.scenario is None):
+        raise SystemExit("compare: --city and --scenario must be given together")
+    if args.city is not None:
+        runs = [lambda: (load_city(args.city), load_scenario(args.scenario))]
+        title = f"{args.city} + {args.scenario}"
+    else:
+
+        def factory(seed: int) -> Callable[[], tuple[City, Scenario]]:
+            def make() -> tuple[City, Scenario]:
+                city = generate_city(args.size, seed)
+                scenario = generate_scenario(
+                    city, seed, incidents=args.incidents, road_events=args.road_events
+                )
+                return city, scenario
+
+            return make
+
+        runs = [factory(seed) for seed in range(args.seeds)]
+        title = (
+            f"{args.seeds} seeds, size {args.size}, {args.incidents} incidents,"
+            f" {args.road_events} road events"
+        )
+    print(f"Strategy comparison ({title}); minutes, averaged over runs")
+    print(compare_strategies(runs))
     return 0
 
 
@@ -120,6 +194,15 @@ def build_parser() -> argparse.ArgumentParser:
     sm.add_argument("--strategy", choices=sorted(STRATEGIES), default=PriorityGreedy.name)
     sm.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
     sm.set_defaults(func=cmd_simulate)
+
+    cp = sub.add_parser("compare", help="run every strategy on the same scenarios")
+    cp.add_argument("--size", type=int, default=10, help="grid side length")
+    cp.add_argument("--seeds", type=int, default=5, help="number of seeded cities to average")
+    cp.add_argument("--incidents", type=int, default=40)
+    cp.add_argument("--road-events", type=int, default=12)
+    cp.add_argument("--city", help="compare on this city file instead of generated ones")
+    cp.add_argument("--scenario", help="scenario file used with --city")
+    cp.set_defaults(func=cmd_compare)
     return parser
 
 
