@@ -32,6 +32,7 @@ from drcs.algorithms.connectivity import components
 from drcs.algorithms.dijkstra import PathResult, dijkstra
 from drcs.domain import DEFAULT_AGING_MINUTES, Incident, Unit, check_severity, urgency_key
 from drcs.structures.graph import Node, RoadGraph
+from drcs.structures.hash_map import HashMap
 from drcs.structures.heap import IndexedMinHeap
 
 RouterFn = Callable[[RoadGraph, Node, Node], PathResult]
@@ -75,8 +76,8 @@ class Metrics:
 
 @dataclass
 class SimResult:
-    incidents: dict[str, Incident]
-    units: dict[str, Unit]
+    incidents: HashMap  # incident id -> Incident
+    units: HashMap  # unit id -> Unit
     log: list[LogEntry]
     metrics: Metrics
     isolated_zones: list[list[Node]] = field(default_factory=list)
@@ -95,22 +96,22 @@ class Simulation:
         self.graph = graph
         self.strategy = strategy
         self.router = router
-        self.units: dict[str, Unit] = {}
+        self.units = HashMap()  # unit id -> Unit
         for unit in units:
             if unit.id in self.units:
                 raise KeyError(f"duplicate unit id: {unit.id!r}")
             if unit.location not in graph:
                 raise KeyError(f"unit {unit.id!r} starts at unknown node {unit.location!r}")
             self.units[unit.id] = unit
-        self.incidents: dict[str, Incident] = {}
+        self.incidents = HashMap()  # incident id -> Incident
         self.now: float = 0.0
         self.log: list[LogEntry] = []
         self._events = IndexedMinHeap()
-        self._payloads: dict[int, tuple[str, Any]] = {}
+        self._payloads = HashMap()  # event seq -> (kind, payload)
         self._seq = 0
         self._waiting = IndexedMinHeap()
-        self._trips: dict[str, Trip] = {}
-        self._service: dict[str, int] = {}  # unit id -> pending "resolved" event
+        self._trips = HashMap()  # unit id -> Trip
+        self._service = HashMap()  # unit id -> pending "resolved" event seq
         self.aging_minutes = aging_minutes
         if depots is None:
             depots = []
@@ -121,7 +122,7 @@ class Simulation:
             if depot not in graph:
                 raise KeyError(f"depot at unknown node {depot!r}")
         self.depots = list(depots)
-        self._zone_of: dict[Node, int] = {}
+        self._zone_of = HashMap()  # node -> component index
         self._isolated: list[list[Node]] = []
         self._isolated_ids: set[int] = set()
         self._roads_changed = True
@@ -243,7 +244,7 @@ class Simulation:
         self._roads_changed = False
         old = {tuple(z) for z in self._isolated}
         depot_set = set(self.depots)
-        self._zone_of = {}
+        self._zone_of = HashMap()
         self._isolated, self._isolated_ids = [], set()
         for idx, comp in enumerate(components(self.graph)):
             for node in comp:

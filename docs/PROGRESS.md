@@ -8,3 +8,4 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11 #7 seeded generators, JSON city/scenario files, generate and simulate commands. Done, 111 tests.
 - 2026-12-11 #4 isolated zones via union-find, cut-off incidents skipped by dispatcher; structures (HashMap, RingQueue, UnionFind, BFS) by Sonnet subagent, reviewed. Done, 215 tests.
 - 2026-12-11 #6 aging (no starvation), escalation via heap update, cancellation via heap remove; fixed crash when a unit is already at the incident node. Done, 226 tests.
+- 2026-12-11 #5 simulator registries (units, incidents, trips, events, zones) moved onto the hand-written HashMap; HashMap.pop added. Done, 229 tests.

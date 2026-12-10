@@ -95,6 +95,21 @@ class HashMap:
                 return
         raise KeyError(key)
 
+    def pop(self, key: Hashable, *default: Any) -> Any:
+        """Remove ``key`` and return its value. O(1) expected.
+
+        With a ``default``, return it when the key is absent; otherwise raise
+        KeyError.
+        """
+        entry = self._find(key)
+        if entry is None:
+            if default:
+                return default[0]
+            raise KeyError(key)
+        value = entry[_VALUE]
+        del self[key]
+        return value
+
     def __iter__(self) -> Iterator[Hashable]:
         """Keys in insertion order. O(n) for a full pass."""
         for entry in self._order:

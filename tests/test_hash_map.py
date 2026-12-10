@@ -120,3 +120,19 @@ def test_random_ops_against_dict(seed):
         assert len(m) == len(oracle)
     assert list(m) == list(oracle)
     assert m.items() == list(oracle.items())
+
+
+def test_pop_returns_and_removes_the_value():
+    m = HashMap()
+    m["a"] = 1
+    m["b"] = 2
+    assert m.pop("a") == 1
+    assert "a" not in m
+    assert list(m) == ["b"]
+
+
+def test_pop_missing_key_raises_or_returns_default():
+    m = HashMap()
+    with pytest.raises(KeyError):
+        m.pop("ghost")
+    assert m.pop("ghost", None) is None
