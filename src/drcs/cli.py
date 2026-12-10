@@ -75,11 +75,14 @@ def cmd_generate_scenario(args: argparse.Namespace) -> int:
         incidents=args.incidents,
         road_events=args.road_events,
         duration=args.duration,
+        escalations=args.escalations,
+        cancellations=args.cancellations,
     )
     save_scenario(scenario, args.output)
     print(
         f"wrote {args.output}: {len(scenario.incidents)} incidents,"
-        f" {len(scenario.road_events)} road events"
+        f" {len(scenario.road_events)} road events,"
+        f" {len(scenario.incident_events)} incident events"
     )
     return 0
 
@@ -207,6 +210,8 @@ def build_parser() -> argparse.ArgumentParser:
     gs.add_argument("--incidents", type=int, default=40)
     gs.add_argument("--road-events", type=int, default=12)
     gs.add_argument("--duration", type=float, default=180)
+    gs.add_argument("--escalations", type=int, default=0, help="incidents that get worse")
+    gs.add_argument("--cancellations", type=int, default=0, help="false alarms")
     gs.add_argument("-o", "--output", required=True)
     gs.set_defaults(func=cmd_generate_scenario)
 

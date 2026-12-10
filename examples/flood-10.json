@@ -392,5 +392,40 @@
       "b": "N0-3"
     }
   ],
-  "incident_events": []
+  "incident_events": [
+    {
+      "time": 12.2,
+      "action": "escalated",
+      "incident": "INC-003",
+      "severity": 5
+    },
+    {
+      "time": 52.2,
+      "action": "cancelled",
+      "incident": "INC-013"
+    },
+    {
+      "time": 88.8,
+      "action": "cancelled",
+      "incident": "INC-023"
+    },
+    {
+      "time": 101.6,
+      "action": "escalated",
+      "incident": "INC-025",
+      "severity": 5
+    },
+    {
+      "time": 157.3,
+      "action": "escalated",
+      "incident": "INC-033",
+      "severity": 4
+    },
+    {
+      "time": 180.2,
+      "action": "escalated",
+      "incident": "INC-040",
+      "severity": 3
+    }
+  ]
 }

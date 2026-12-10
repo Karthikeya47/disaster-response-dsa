@@ -131,3 +131,27 @@ def test_scenario_can_carry_escalations_and_cancellations(tmp_path):
     result = build_simulation(city, scen, PriorityGreedy(), dijkstra).run()
     assert result.metrics.cancelled == 2
     assert isinstance(scen, Scenario) and IncidentEvent
+
+
+def test_cli_scenario_generator_accepts_incident_events(tmp_path):
+    city, scen = tmp_path / "c.json", tmp_path / "s.json"
+    main(["generate-city", "--size", "5", "--seed", "1", "-o", str(city)])
+    main(
+        [
+            "generate-scenario",
+            "--city",
+            str(city),
+            "--seed",
+            "1",
+            "--incidents",
+            "20",
+            "--escalations",
+            "2",
+            "--cancellations",
+            "1",
+            "-o",
+            str(scen),
+        ]
+    )
+    data = json.loads(scen.read_text())
+    assert len(data["incident_events"]) == 3
