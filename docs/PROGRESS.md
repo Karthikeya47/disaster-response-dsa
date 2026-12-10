@@ -16,3 +16,4 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11 #12 hardening (Sonnet subagent, reviewed): 84 edge-case tests, invariants over 25 seeded runs, determinism under two hash seeds; fixed cancel-before-report, stale waypoint on redirect, severity type check, CLI file errors. Done.
 - 2026-12-11: #15 HTML replay visualizer (trace recording, --html on demo/simulate, self-contained replay page checked on desktop and mobile). 392 tests green.
 - 2026-12-11: #13 design docs (COMPLEXITY, ARCHITECTURE, FLOWCHART, ADRs 0001-0006, Sonnet subagent, reviewed). Fixed docstring bounds it flagged, bench now excludes on-scene cancellations from response averages, results README rewritten from a fresh run. 392 tests green.
+- 2026-12-11: improvement - benchmark CSVs written with LF so reruns are byte-identical on Windows. 392 tests green.
