@@ -158,11 +158,11 @@ Why these strategies. They are the comparison the title promises. `strategies.cs
 
 | strategy | stay | return |
 |---|---|---|
-| priority-greedy | 10.52 | 11.97 |
-| nearest-unit | 10.60 | 11.81 |
-| batched-optimal | 11.52 | 13.08 |
+| priority-greedy | 10.52 | 12.00 |
+| nearest-unit | 10.60 | 11.83 |
+| batched-optimal | 11.52 | 13.12 |
 
-Priority-greedy is best under `stay`; under `return` nearest-unit is slightly better (11.81 against 11.97). Batched-optimal is optimal inside each round but myopic across rounds, so it comes last in both columns. Tests: `tests/test_strategies.py`.
+Priority-greedy is best under `stay`; under `return` nearest-unit is slightly better (11.83 against 12.00). Batched-optimal is optimal inside each round but myopic across rounds, so it comes last in both columns. Tests: `tests/test_strategies.py`.
 
 ## Domain helper (`domain.py`)
 

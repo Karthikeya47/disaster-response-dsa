@@ -346,6 +346,8 @@ class Simulation:
         unit.location = trip.trail[-1]
         unit.status = "idle"
         self._record("stopped", f"{unit.id} stopped at {unit.location} and is free")
+        if self.policy == "return":
+            self._start_return(unit)
 
     def _on_escalated(self, change: tuple[str, int]) -> None:
         incident_id, severity = change
@@ -364,6 +366,7 @@ class Simulation:
                 inc.status = "cancelled"  # called off before it was even reported
                 inc.cancelled_at = self.now
             return
+        freed: Unit | None = None  # a unit left idle on scene by the call-off
         if inc.id in self._waiting:
             self._waiting.remove(inc.id)
         elif inc.status == "dispatched":
@@ -372,13 +375,15 @@ class Simulation:
             waypoint, wp_time = trip.legs[0] if trip.legs else (trip.trail[-1], self.now)
             self._stop_trip(trip, waypoint, wp_time)
         elif inc.status == "on_scene":
-            unit = self.units[inc.unit_id]
-            self._cancel(self._service.pop(unit.id))
-            unit.status = "idle"
-            unit.incident_id = None
+            freed = self.units[inc.unit_id]
+            self._cancel(self._service.pop(freed.id))
+            freed.status = "idle"
+            freed.incident_id = None
         inc.status = "cancelled"
         inc.cancelled_at = self.now
         self._record("cancelled", f"{inc.id} called off")
+        if freed is not None and self.policy == "return":
+            self._start_return(freed)
 
     # -- trips --------------------------------------------------------------
 

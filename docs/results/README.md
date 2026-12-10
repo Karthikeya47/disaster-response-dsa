@@ -20,13 +20,13 @@ A* with the straight-line heuristic settles about half as many nodes per point-t
 
 ## Dispatch strategies
 
-Mean over 10 seeds (12x12 city, 60 incidents, 15 road events), in minutes. Incidents cancelled after a unit arrived are left out, matching `Metrics.served`.
+Mean over 10 seeds (12x12 city, 60 incidents, 15 road events), in minutes. Incidents cancelled after a unit arrived are left out, matching `Metrics.served`. Under `return`, a unit freed by a cancellation also heads back to a depot.
 
 | strategy | weighted, stay | weighted, return | plain mean, stay | plain mean, return |
 |---|---|---|---|---|
-| priority-greedy | 10.52 | 11.97 | 11.41 | 12.86 |
-| nearest-unit | 10.60 | 11.81 | 10.81 | 12.19 |
-| batched-optimal | 11.52 | 13.08 | 10.97 | 12.27 |
+| priority-greedy | 10.52 | 12.00 | 11.41 | 12.84 |
+| nearest-unit | 10.60 | 11.83 | 10.81 | 12.14 |
+| batched-optimal | 11.52 | 13.12 | 10.97 | 12.21 |
 
 - Under the stay policy priority-greedy gives the best severity-weighted response, which is what it optimises for. Under the return policy nearest-unit edges it out, because units restart from depots and distance dominates. Nearest-unit has the best plain mean in both.
 - Batched-optimal is optimal within each dispatch round, but it is myopic: sending every unit to the current batch leaves none for severe incidents that arrive a minute later. Locally optimal is not globally optimal. That is a real result to discuss in Chapter 4, not a bug.

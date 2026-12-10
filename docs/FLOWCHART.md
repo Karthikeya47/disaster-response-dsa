@@ -13,14 +13,14 @@ flowchart TD
     SETNOW --> SAME{"heap not empty and earliest event time == t?"}
     SAME -- yes --> POP["pop event (t, seq) and its payload"]
     POP --> KIND{"event kind"}
-    KIND -- reported --> H_REP["incident status = waiting, push into urgency queue, log"]
+    KIND -- reported --> H_REP["already cancelled: log call-off only. otherwise status = waiting, push into urgency queue, log"]
     KIND -- road --> H_ROAD["block, unblock or set weight, roads_changed = true, replan every trip (Figure 3), log"]
     KIND -- arrived --> H_ARR["close trip, unit and incident on_scene, log response time, schedule resolved at now + service minutes"]
     KIND -- resolved --> H_RES["incident resolved, unit idle, if policy is return: start return trip and schedule returned"]
-    KIND -- stopped --> H_STOP["close trip, unit idle at the node where it stopped"]
+    KIND -- stopped --> H_STOP["close trip, unit idle at the node where it stopped, if policy is return: start return trip"]
     KIND -- returned --> H_RET["close trip, unit idle at the depot"]
     KIND -- escalated --> H_ESC["ignored if resolved or cancelled, otherwise new severity and update urgency key if the incident is waiting"]
-    KIND -- cancelled --> H_CAN["resolved or cancelled: nothing (pending: just mark cancelled). waiting: remove from queue. dispatched: stop the trip. on scene: cancel resolved event, free unit. then status = cancelled"]
+    KIND -- cancelled --> H_CAN["resolved or cancelled: nothing (pending: just mark cancelled). waiting: remove from queue. dispatched: stop the trip. on scene: cancel resolved event, free unit. then status = cancelled. a unit freed on scene starts a return trip if policy is return"]
     H_REP --> SAME
     H_ROAD --> SAME
     H_ARR --> SAME
@@ -47,7 +47,7 @@ Description of Figure 1.
 1. `run` looks at the event heap. The heap is ordered by `(time, sequence number)`, where the sequence number is the order in which the event was scheduled. If the heap is empty, or the next event is later than the optional `until` limit, the loop ends (step 9).
 2. Otherwise the clock jumps straight to the time `t` of the earliest event. There are no fixed ticks: nothing happens between events.
 3. The inner loop pops every event whose time equals `t`, one at a time, and calls the handler named after its kind: `reported`, `road`, `arrived`, `resolved`, `stopped`, `returned`, `escalated` or `cancelled`. Events with equal time run in the order they were scheduled. The inner loop looks at the heap again after each handler, so an event that a handler schedules for the same instant `t` is also handled before the dispatcher runs.
-4. The handlers do this. `reported` puts the incident in the urgency queue. `road` changes the graph, sets the `roads_changed` flag and replans every unit that is moving (Figure 3). `arrived` starts the on-scene work and schedules `resolved`. `resolved` frees the unit and, under the `return` policy, sends it towards the nearest depot. `stopped` and `returned` free a unit that was taken off its trip or has reached a depot. `escalated` changes an incident's severity and its place in the queue, and is ignored if the incident is already resolved or cancelled. `cancelled` removes a false alarm wherever it is, and does nothing for a resolved or cancelled incident. For an incident that is still `pending` it only sets the status to `cancelled`; the scheduled `reported` event is not removed, so the report handler later sets the status back to `waiting` (the gap noted in ADR 0006).
+4. The handlers do this. `reported` puts the incident in the urgency queue. `road` changes the graph, sets the `roads_changed` flag and replans every unit that is moving (Figure 3). `arrived` starts the on-scene work and schedules `resolved`. `resolved` frees the unit and, under the `return` policy, sends it towards the nearest depot. `stopped` and `returned` free a unit that was taken off its trip or has reached a depot; under the `return` policy a stopped unit then heads for a depot too. `escalated` changes an incident's severity and its place in the queue, and is ignored if the incident is already resolved or cancelled. `cancelled` removes a false alarm wherever it is, and does nothing for a resolved or cancelled incident. A unit freed on scene by a cancellation heads for a depot under the `return` policy. For an incident that is still `pending` it only sets the status to `cancelled`; when the scheduled `reported` event fires, the report handler sees the status, logs the call-off and never queues the incident.
 5. When no more events have time `t`, the loop checks the `roads_changed` flag. If a road changed, the open road network is relabelled into connected components with union-find. A component that contains no depot is an isolated zone, and the log records zones that became isolated or reachable again. The flag is true at the very start of a run, so the first pass always relabels.
 6. The dispatch round runs once (Figure 2). All events that share a time are applied first, so two incidents reported at the same instant are considered together.
 7. A dispatch round can schedule an `arrived` event for the same instant `t` (a unit that is already at the incident). The loop then goes round again for `t` before time moves on.

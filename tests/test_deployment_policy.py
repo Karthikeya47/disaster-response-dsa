@@ -72,3 +72,30 @@ def test_return_trip_reacts_to_road_damage():
 def test_unknown_policy_is_rejected():
     with pytest.raises(ValueError):
         Simulation(city(), [], PriorityGreedy(), policy="teleport")
+
+
+def test_return_policy_sends_a_unit_home_when_its_incident_is_cancelled_on_scene():
+    s = sim("return")
+    s.cancel(10, "i1")  # unit on scene at A since 5
+    result = s.run()
+    log = [(e.time, e.kind) for e in result.log]
+    assert (10, "returning") in log
+    assert (15, "returned") in log
+    assert result.units["amb"].location == "H"
+
+
+def test_return_policy_sends_a_stopped_unit_home():
+    s = sim("return")
+    s.cancel(2, "i1")  # unit en route H>A, stops on reaching A at 5
+    result = s.run()
+    log = [(e.time, e.kind) for e in result.log]
+    assert (5, "stopped") in log
+    assert (5, "returning") in log
+    assert (10, "returned") in log
+    assert result.units["amb"].location == "H"
+
+
+def test_stay_policy_leaves_a_stopped_unit_where_it_stopped():
+    s = sim("stay")
+    s.cancel(2, "i1")
+    assert s.run().units["amb"].location == "A"
