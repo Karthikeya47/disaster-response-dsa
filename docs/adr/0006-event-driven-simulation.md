@@ -24,7 +24,7 @@ The disaster unfolds over time: incidents are reported, roads close and open, un
 - Determinism comes from `(time, sequence)` keys, tuple keys everywhere, and tie-breaks by id.
 - Every road event replans every moving unit once (a router call each), including return trips. This is simple and always correct, but the cost grows with the number of units in flight times the number of road events.
 - Stale events must be cancelled when a plan changes. This is a main reason the event queue needs `remove` (ADR 0001).
-- Known gap: cancelling an incident before its report time does not cancel the scheduled `reported` event, so the incident is still reported and served later. Generated scenarios cancel 2 to 20 minutes after the report, so they never hit this.
+- An incident cancelled before its report time is marked cancelled at once; its `reported` event still fires, sees the status, logs the call-off and never queues the incident (`tests/test_edge_cases.py`).
 
 ## Evidence
 
