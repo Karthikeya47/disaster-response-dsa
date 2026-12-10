@@ -25,3 +25,15 @@ def test_module_entry_point_runs():
     )
     assert proc.returncode == 0, proc.stderr
     assert "Served" in proc.stdout
+
+
+def summary(out: str) -> str:
+    return out[out.index("Summary") :]
+
+
+def test_demo_with_astar_router_gives_the_same_response_times(capsys):
+    main(["demo", "--router", "dijkstra"])
+    dijkstra_out = capsys.readouterr().out
+    main(["demo", "--router", "astar"])
+    astar_out = capsys.readouterr().out
+    assert summary(astar_out) == summary(dijkstra_out)

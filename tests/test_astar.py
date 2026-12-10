@@ -157,3 +157,17 @@ def test_astar_expands_fewer_nodes_than_dijkstra_on_grids():
         total_astar += a.nodes_expanded
         total_dijkstra += d.nodes_expanded
     assert total_astar < total_dijkstra
+
+
+def test_precomputed_speed_gives_the_same_answer():
+    from drcs.algorithms.astar import astar, max_speed
+    from drcs.algorithms.dijkstra import dijkstra
+    from drcs.demo import demo_city
+
+    g = demo_city()
+    speed = max_speed(g)
+    for target in g.nodes():
+        assert (
+            astar(g, "CityHospital", target, speed).distance
+            == dijkstra(g, "CityHospital", target).distance
+        )

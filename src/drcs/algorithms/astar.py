@@ -18,7 +18,7 @@ from drcs.structures.graph import Node, RoadGraph
 from drcs.structures.heap import IndexedMinHeap
 
 
-def _max_speed(graph: RoadGraph) -> float:
+def max_speed(graph: RoadGraph) -> float:
     """Fastest open-road speed in km per minute, or 0 if unbounded or none.
 
     A road of zero length imposes no speed bound and is skipped. A road of
@@ -39,20 +39,25 @@ def _max_speed(graph: RoadGraph) -> float:
     return best
 
 
-def astar(graph: RoadGraph, source: Node, target: Node) -> PathResult:
+def astar(graph: RoadGraph, source: Node, target: Node, speed: float | None = None) -> PathResult:
     """Shortest travel time from ``source`` to ``target`` over open roads.
 
     Same result as Dijkstra, usually with fewer settled nodes. Worst case
     O((V + E) log V) time (same as Dijkstra, plus an O(E) scan for the
     heuristic), O(V) space. Raises KeyError for an unknown source or target.
     ``nodes_expanded`` counts settled nodes; ``distances`` holds them.
+
+    ``speed`` is an optional precomputed ``max_speed(graph)``. Callers that
+    run many searches on an unchanged graph pass it to skip the O(E) scan;
+    it must not be lower than the true value or the result may be wrong.
     """
     if source not in graph:
         raise KeyError(f"unknown node: {source!r}")
     if target not in graph:
         raise KeyError(f"unknown node: {target!r}")
 
-    speed = _max_speed(graph)
+    if speed is None:
+        speed = max_speed(graph)
     tx, ty = graph.coords(target)
 
     def h(node: Node) -> float:

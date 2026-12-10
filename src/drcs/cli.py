@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 
+from drcs.algorithms.astar import astar
+from drcs.algorithms.dijkstra import dijkstra
 from drcs.demo import demo_city, demo_incidents, demo_units
 from drcs.simulation import SimResult, Simulation
 from drcs.strategies import PriorityGreedy
@@ -30,8 +32,11 @@ def format_result(result: SimResult) -> str:
     return "\n".join(lines)
 
 
-def cmd_demo(_: argparse.Namespace) -> int:
-    sim = Simulation(demo_city(), demo_units(), PriorityGreedy())
+ROUTERS = {"dijkstra": dijkstra, "astar": astar}
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    sim = Simulation(demo_city(), demo_units(), PriorityGreedy(), router=ROUTERS[args.router])
     for incident in demo_incidents():
         sim.report(incident)
     print(format_result(sim.run()))
@@ -45,6 +50,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     demo = sub.add_parser("demo", help="run the built-in demo disaster")
+    demo.add_argument("--router", choices=sorted(ROUTERS), default="dijkstra")
     demo.set_defaults(func=cmd_demo)
     return parser
 
