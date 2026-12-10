@@ -8,6 +8,12 @@ instant as another is considered together with it.
 
 Waiting incidents live in a second heap keyed by urgency.
 
+After every batch of road changes the open network is relabelled into
+connected components with union-find. A component with no depot is an
+*isolated zone*; waiting incidents inside one that has no idle unit are
+marked ``cut_off`` and skipped by the dispatcher, so no route search is
+wasted on them, until a road reconnects the zone.
+
 Units in flight are tracked as *trips*: the nodes already reached and the
 planned upcoming nodes with their arrival times. When a road changes, every
 trip is re-planned from its next safe *waypoint*: the end of the road the
@@ -22,6 +28,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from drcs.algorithms.connectivity import components
 from drcs.algorithms.dijkstra import PathResult, dijkstra
 from drcs.domain import Incident, Unit, urgency_key
 from drcs.structures.graph import Node, RoadGraph
@@ -59,6 +66,7 @@ class LogEntry:
 class Metrics:
     served: int = 0
     unserved: int = 0
+    cut_off: int = 0
     mean_response: float | None = None
     max_response: float | None = None
     mean_response_by_severity: dict[int, float] = field(default_factory=dict)
@@ -70,6 +78,7 @@ class SimResult:
     units: dict[str, Unit]
     log: list[LogEntry]
     metrics: Metrics
+    isolated_zones: list[list[Node]] = field(default_factory=list)
 
 
 class Simulation:
@@ -79,6 +88,7 @@ class Simulation:
         units: list[Unit],
         strategy: Any,
         router: RouterFn = dijkstra,
+        depots: list[Node] | None = None,
     ) -> None:
         self.graph = graph
         self.strategy = strategy
@@ -98,6 +108,19 @@ class Simulation:
         self._seq = 0
         self._waiting = IndexedMinHeap()
         self._trips: dict[str, Trip] = {}
+        if depots is None:
+            depots = []
+            for unit in self.units.values():
+                if unit.location not in depots:
+                    depots.append(unit.location)
+        for depot in depots:
+            if depot not in graph:
+                raise KeyError(f"depot at unknown node {depot!r}")
+        self.depots = list(depots)
+        self._zone_of: dict[Node, int] = {}
+        self._isolated: list[list[Node]] = []
+        self._isolated_ids: set[int] = set()
+        self._roads_changed = True
 
     # -- scheduling -------------------------------------------------------
 
@@ -154,8 +177,14 @@ class Simulation:
                 seq, _ = self._events.pop()
                 kind, payload = self._payloads.pop(seq)
                 getattr(self, f"_on_{kind}")(payload)
+            if self._roads_changed:
+                self._relabel_zones()
             self._dispatch()
-        return SimResult(self.incidents, self.units, self.log, self._metrics())
+        if self._roads_changed:
+            self._relabel_zones()
+        return SimResult(
+            self.incidents, self.units, self.log, self._metrics(), [list(z) for z in self._isolated]
+        )
 
     def _record(self, kind: str, message: str) -> None:
         self.log.append(LogEntry(self.now, kind, message))
@@ -181,8 +210,37 @@ class Simulation:
         else:
             self.graph.set_weight(u, v, minutes)
             self._record("reweighted", f"road {u} - {v} now takes {minutes:g} min")
+        self._roads_changed = True
         for unit_id in list(self._trips):
             self._replan(self._trips[unit_id])
+
+    # -- isolated zones -----------------------------------------------------
+
+    def _relabel_zones(self) -> None:
+        """Recompute components and isolated zones. O(V + E alpha(V))."""
+        self._roads_changed = False
+        old = {tuple(z) for z in self._isolated}
+        depot_set = set(self.depots)
+        self._zone_of = {}
+        self._isolated, self._isolated_ids = [], set()
+        for idx, comp in enumerate(components(self.graph)):
+            for node in comp:
+                self._zone_of[node] = idx
+            if not any(n in depot_set for n in comp):
+                self._isolated.append(comp)
+                self._isolated_ids.add(idx)
+        new = {tuple(z) for z in self._isolated}
+        for zone in self._isolated:
+            if tuple(zone) not in old:
+                self._record("isolated", f"cut off from every depot: {_names(zone)}")
+        for zone in sorted(old - new, key=lambda z: str(z[0])):
+            self._record("reconnected", f"reachable again: {_names(zone)}")
+
+    def _is_cut_off(self, incident: Incident, idle: list[Unit]) -> bool:
+        zone = self._zone_of[incident.location]
+        if zone not in self._isolated_ids:
+            return False
+        return not any(self._zone_of[u.location] == zone for u in idle)
 
     def _on_arrived(self, unit_id: str) -> None:
         unit = self.units[unit_id]
@@ -287,10 +345,20 @@ class Simulation:
     # -- dispatch ---------------------------------------------------------
 
     def _dispatch(self) -> None:
-        idle = [u for u in self.units.values() if u.status == "idle"]
-        if not idle or not self._waiting:
+        if not self._waiting:
             return
-        waiting = [self.incidents[i] for i in self._waiting_in_order()]
+        idle = [u for u in self.units.values() if u.status == "idle"]
+        waiting = []
+        for inc in (self.incidents[i] for i in self._waiting_in_order()):
+            if self._is_cut_off(inc, idle):
+                if inc.status != "cut_off":
+                    inc.status = "cut_off"
+                    self._record("cut_off", f"{inc.id} at {inc.location} is cut off by road damage")
+                continue
+            inc.status = "waiting"
+            waiting.append(inc)
+        if not idle or not waiting:
+            return
 
         def route(src: Node, dst: Node) -> PathResult:
             return self.router(self.graph, src, dst)
@@ -322,7 +390,11 @@ class Simulation:
 
     def _metrics(self) -> Metrics:
         served = [i for i in self.incidents.values() if i.arrived_at is not None]
-        m = Metrics(served=len(served), unserved=len(self.incidents) - len(served))
+        m = Metrics(
+            served=len(served),
+            unserved=len(self.incidents) - len(served),
+            cut_off=sum(1 for i in self.incidents.values() if i.status == "cut_off"),
+        )
         if served:
             times = [i.response_time for i in served]
             m.mean_response = sum(times) / len(times)
@@ -332,3 +404,9 @@ class Simulation:
                 by_sev.setdefault(i.severity, []).append(i.response_time)
             m.mean_response_by_severity = {s: sum(v) / len(v) for s, v in sorted(by_sev.items())}
         return m
+
+
+def _names(zone: list[Node], limit: int = 6) -> str:
+    shown = ", ".join(map(str, zone[:limit]))
+    more = len(zone) - limit
+    return f"{shown} (+{more} more)" if more > 0 else shown

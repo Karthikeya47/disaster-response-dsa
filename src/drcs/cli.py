@@ -26,6 +26,10 @@ def format_result(result: SimResult) -> str:
         f"Served           {m.served}",
         f"Unserved         {m.unserved}",
     ]
+    if m.cut_off:
+        lines.append(f"  cut off        {m.cut_off}")
+    for zone in result.isolated_zones:
+        lines.append(f"Isolated zone    {len(zone)} nodes: {', '.join(map(str, zone[:8]))}")
     if m.mean_response is not None:
         lines.append(f"Mean response    {m.mean_response:.1f} min")
         lines.append(f"Worst response   {m.max_response:.1f} min")
