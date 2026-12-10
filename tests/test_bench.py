@@ -27,6 +27,7 @@ def test_quick_bench_writes_every_csv_and_plot(tmp_path, capsys):
             rows = list(csv.reader(f))
         assert rows[0] == header
         assert len(rows) > 1
+        assert b"\r" not in (tmp_path / name).read_bytes()
     for png in (
         "dijkstra_sparse.png",
         "dijkstra_dense.png",
