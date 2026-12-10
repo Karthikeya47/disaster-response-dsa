@@ -15,14 +15,14 @@ Dynamic Disaster Response and Intelligent Emergency Coordination System: a 2nd-y
 
 - Build test-first with the `tdd` skill: one failing test, the code that turns it green, then refactor.
 - Test through public interfaces. Algorithms are checked against `networkx`, the heap against `heapq`.
-- `python -m pytest` must be green before every commit. `ruff check .` must be clean.
+- `python -m pytest` must be green before every commit. `ruff check .` and `ruff format --check .` must be clean. CI runs all three on push.
 - Work comes from GitHub issues labelled `ready-for-agent`, lowest issue number first. Close the issue in the commit that finishes it (`Closes #N`).
 - Record any judgement call made without the team in `docs/DECISIONS.md`.
 
 ## Commands
 
 - Tests: `python -m pytest`
-- Lint: `ruff check .`
+- Lint: `ruff check . && ruff format --check .`
 - Demo: `python -m drcs demo`
 - Benchmarks (writes `docs/results/`): `python -m drcs bench`
 

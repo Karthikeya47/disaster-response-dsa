@@ -33,9 +33,7 @@ class PriorityGreedy:
 
     name = "priority-greedy"
 
-    def choose(
-        self, waiting: list[Incident], idle: list[Unit], route: Router
-    ) -> list[Assignment]:
+    def choose(self, waiting: list[Incident], idle: list[Unit], route: Router) -> list[Assignment]:
         free = list(idle)
         chosen: list[Assignment] = []
         for incident in waiting:

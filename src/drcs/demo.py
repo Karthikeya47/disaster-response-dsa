@@ -23,13 +23,23 @@ PLACES = {
 
 # (a, b, minutes)
 ROADS = [
-    ("CityHospital", "Market", 4), ("Market", "OldTown", 5), ("OldTown", "Riverside", 4),
-    ("FireStation", "School", 4), ("School", "Stadium", 3), ("Stadium", "Harbour", 6),
-    ("Hillview", "TechPark", 5), ("TechPark", "Airport", 4), ("Airport", "Suburb", 7),
-    ("CityHospital", "FireStation", 3), ("FireStation", "Hillview", 6),
-    ("Market", "School", 3), ("School", "TechPark", 4),
-    ("OldTown", "Stadium", 2), ("Stadium", "Airport", 5),
-    ("Riverside", "Harbour", 3), ("Harbour", "Suburb", 4),
+    ("CityHospital", "Market", 4),
+    ("Market", "OldTown", 5),
+    ("OldTown", "Riverside", 4),
+    ("FireStation", "School", 4),
+    ("School", "Stadium", 3),
+    ("Stadium", "Harbour", 6),
+    ("Hillview", "TechPark", 5),
+    ("TechPark", "Airport", 4),
+    ("Airport", "Suburb", 7),
+    ("CityHospital", "FireStation", 3),
+    ("FireStation", "Hillview", 6),
+    ("Market", "School", 3),
+    ("School", "TechPark", 4),
+    ("OldTown", "Stadium", 2),
+    ("Stadium", "Airport", 5),
+    ("Riverside", "Harbour", 3),
+    ("Harbour", "Suburb", 4),
 ]
 
 

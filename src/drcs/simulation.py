@@ -185,7 +185,5 @@ class Simulation:
             by_sev: dict[int, list[float]] = {}
             for i in served:
                 by_sev.setdefault(i.severity, []).append(i.response_time)
-            m.mean_response_by_severity = {
-                s: sum(v) / len(v) for s, v in sorted(by_sev.items())
-            }
+            m.mean_response_by_severity = {s: sum(v) / len(v) for s, v in sorted(by_sev.items())}
         return m
