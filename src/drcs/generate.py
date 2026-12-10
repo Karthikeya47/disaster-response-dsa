@@ -10,7 +10,7 @@ import math
 import random
 
 from drcs.domain import Incident, Unit
-from drcs.scenario_io import City, RoadEvent, Scenario
+from drcs.scenario_io import City, IncidentEvent, RoadEvent, Scenario
 from drcs.structures.graph import Node, RoadGraph
 
 KIND_WEIGHTS = {"medical": 0.5, "fire": 0.3, "rescue": 0.2}
@@ -119,12 +119,16 @@ def generate_scenario(
     incidents: int = 40,
     road_events: int = 12,
     duration: float = 180,
+    escalations: int = 0,
+    cancellations: int = 0,
 ) -> Scenario:
     """A disaster: incidents spread over ``duration`` minutes plus road damage.
 
     Each damaged road is blocked at a random time; half of them are cleared
     10 to 60 minutes later, and some others are slowed down instead of
-    blocked. Incidents never occur at depots.
+    blocked. Incidents never occur at depots. ``escalations`` incidents get
+    worse 5 to 30 minutes after being reported; ``cancellations`` others turn
+    out to be false alarms 2 to 20 minutes after being reported.
     """
     rng = random.Random(seed)
     sites = [n for n in city.graph.nodes() if n not in city.depots]
@@ -153,4 +157,16 @@ def generate_scenario(
             if roll < 0.625:
                 events.append(RoadEvent(round(t + rng.uniform(10, 60), 1), "cleared", a, b))
     events.sort(key=lambda e: e.time)
-    return Scenario(incident_list, events)
+
+    picked = rng.sample(incident_list, min(escalations + cancellations, len(incident_list)))
+    incident_events: list[IncidentEvent] = []
+    for k, inc in enumerate(picked):
+        if k < escalations:
+            worse = min(5, inc.severity + rng.randint(1, 2))
+            t = round(inc.reported_at + rng.uniform(5, 30), 1)
+            incident_events.append(IncidentEvent(t, "escalated", inc.id, worse))
+        else:
+            t = round(inc.reported_at + rng.uniform(2, 20), 1)
+            incident_events.append(IncidentEvent(t, "cancelled", inc.id))
+    incident_events.sort(key=lambda e: (e.time, e.incident))
+    return Scenario(incident_list, events, incident_events)

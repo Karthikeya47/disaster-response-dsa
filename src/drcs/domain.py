@@ -10,6 +10,11 @@ KINDS = ("medical", "fire", "rescue")
 MIN_SEVERITY, MAX_SEVERITY = 1, 5
 
 
+def check_severity(severity: int) -> None:
+    if not MIN_SEVERITY <= severity <= MAX_SEVERITY:
+        raise ValueError(f"severity must be {MIN_SEVERITY}-{MAX_SEVERITY}")
+
+
 @dataclass
 class Incident:
     """A reported emergency. Times are minutes since the start of the run."""
@@ -20,7 +25,7 @@ class Incident:
     location: Node
     reported_at: float
     service_minutes: float | None = None
-    status: str = "pending"  # pending -> waiting -> dispatched -> on_scene -> resolved
+    status: str = "pending"  # pending, waiting, cut_off, dispatched, on_scene, resolved, cancelled
     unit_id: str | None = None
     dispatched_at: float | None = None
     arrived_at: float | None = None
@@ -30,8 +35,7 @@ class Incident:
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
             raise ValueError(f"unknown incident kind: {self.kind!r}")
-        if not MIN_SEVERITY <= self.severity <= MAX_SEVERITY:
-            raise ValueError(f"severity must be {MIN_SEVERITY}-{MAX_SEVERITY}")
+        check_severity(self.severity)
         if self.service_minutes is None:
             self.service_minutes = 10 + 5 * self.severity
 
@@ -42,13 +46,28 @@ class Incident:
         return self.arrived_at - self.reported_at
 
 
-def urgency_key(incident: Incident) -> tuple:
+DEFAULT_AGING_MINUTES = 20.0
+
+
+def urgency_key(incident: Incident, aging_minutes: float | None = DEFAULT_AGING_MINUTES) -> tuple:
     """Heap key for the incident queue: smallest key is the most urgent.
 
-    Higher severity first, then earlier report, then lower id so that ties
-    are broken deterministically.
+    With aging, effective severity is ``severity + waited / aging_minutes``:
+    every ``aging_minutes`` of waiting counts as one more severity level, so
+    a minor incident cannot be starved by a stream of worse ones. Comparing
+    two incidents at the same moment ``now``, the ``now`` term cancels, so
+    the order is fixed by ``reported_at - severity * aging_minutes`` and the
+    key never has to be refreshed while the incident waits. Ties break by
+    report time, then id. Without aging (``None``) the order is severity,
+    then report time, then id. O(1).
     """
-    return (-incident.severity, incident.reported_at, incident.id)
+    if aging_minutes is None:
+        return (-incident.severity, incident.reported_at, incident.id)
+    return (
+        incident.reported_at - incident.severity * aging_minutes,
+        incident.reported_at,
+        incident.id,
+    )
 
 
 @dataclass

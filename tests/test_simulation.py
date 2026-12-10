@@ -98,3 +98,14 @@ def test_log_is_ordered_by_time():
     )
     times = [entry.time for entry in result.log]
     assert times == sorted(times)
+
+
+def test_unit_already_at_the_incident_arrives_immediately():
+    result = run(
+        [Unit("amb1", "medical", "M")],
+        [Incident("i1", "medical", severity=3, location="M", reported_at=4)],
+    )
+    i1 = result.incidents["i1"]
+    assert i1.arrived_at == 4
+    assert i1.route == ["M"]
+    assert result.metrics.mean_response == 0

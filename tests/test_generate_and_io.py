@@ -109,3 +109,25 @@ def test_cli_generates_and_simulates_deterministically(tmp_path, capsys):
     second = capsys.readouterr().out
     assert "Served" in first
     assert first[first.index("Summary") :] == second[second.index("Summary") :]
+
+
+def test_scenario_can_carry_escalations_and_cancellations(tmp_path):
+    from drcs.scenario_io import IncidentEvent, Scenario, build_simulation
+    from drcs.strategies import PriorityGreedy
+
+    city = generate_city(size=5, seed=3)
+    scen = generate_scenario(city, seed=3, incidents=12, escalations=3, cancellations=2)
+    actions = [e.action for e in scen.incident_events]
+    assert actions.count("escalated") == 3
+    assert actions.count("cancelled") == 2
+    ids = {i.id for i in scen.incidents}
+    reported = {i.id: i.reported_at for i in scen.incidents}
+    for e in scen.incident_events:
+        assert e.incident in ids
+        assert e.time >= reported[e.incident]
+    path = tmp_path / "s.json"
+    save_scenario(scen, path)
+    assert load_scenario(path) == scen
+    result = build_simulation(city, scen, PriorityGreedy(), dijkstra).run()
+    assert result.metrics.cancelled == 2
+    assert isinstance(scen, Scenario) and IncidentEvent

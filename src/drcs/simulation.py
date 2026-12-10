@@ -30,7 +30,7 @@ from typing import Any
 
 from drcs.algorithms.connectivity import components
 from drcs.algorithms.dijkstra import PathResult, dijkstra
-from drcs.domain import Incident, Unit, urgency_key
+from drcs.domain import DEFAULT_AGING_MINUTES, Incident, Unit, check_severity, urgency_key
 from drcs.structures.graph import Node, RoadGraph
 from drcs.structures.heap import IndexedMinHeap
 
@@ -67,6 +67,7 @@ class Metrics:
     served: int = 0
     unserved: int = 0
     cut_off: int = 0
+    cancelled: int = 0
     mean_response: float | None = None
     max_response: float | None = None
     mean_response_by_severity: dict[int, float] = field(default_factory=dict)
@@ -89,6 +90,7 @@ class Simulation:
         strategy: Any,
         router: RouterFn = dijkstra,
         depots: list[Node] | None = None,
+        aging_minutes: float | None = DEFAULT_AGING_MINUTES,
     ) -> None:
         self.graph = graph
         self.strategy = strategy
@@ -108,6 +110,8 @@ class Simulation:
         self._seq = 0
         self._waiting = IndexedMinHeap()
         self._trips: dict[str, Trip] = {}
+        self._service: dict[str, int] = {}  # unit id -> pending "resolved" event
+        self.aging_minutes = aging_minutes
         if depots is None:
             depots = []
             for unit in self.units.values():
@@ -149,6 +153,24 @@ class Simulation:
         if minutes < 0:
             raise ValueError("travel time cannot be negative")
         self._schedule(time, "road", ("reweighted", u, v, minutes))
+
+    def escalate(self, time: float, incident_id: str, severity: int) -> None:
+        """Schedule a severity change for an incident at ``time``."""
+        self._require_incident(incident_id)
+        check_severity(severity)
+        self._schedule(time, "escalated", (incident_id, severity))
+
+    def cancel(self, time: float, incident_id: str) -> None:
+        """Schedule an incident to be called off (false alarm) at ``time``."""
+        self._require_incident(incident_id)
+        self._schedule(time, "cancelled", incident_id)
+
+    def _require_incident(self, incident_id: str) -> None:
+        if incident_id not in self.incidents:
+            raise KeyError(f"unknown incident: {incident_id!r}")
+
+    def _key(self, inc: Incident) -> tuple:
+        return urgency_key(inc, self.aging_minutes)
 
     def _require_road(self, u: Node, v: Node) -> None:
         if not self.graph.has_road(u, v):
@@ -194,7 +216,7 @@ class Simulation:
     def _on_reported(self, incident_id: str) -> None:
         inc = self.incidents[incident_id]
         inc.status = "waiting"
-        self._waiting.push(inc.id, urgency_key(inc))
+        self._waiting.push(inc.id, self._key(inc))
         self._record(
             "reported", f"{inc.id} reported: {inc.kind} severity {inc.severity} at {inc.location}"
         )
@@ -254,9 +276,10 @@ class Simulation:
         self._record(
             "arrived", f"{unit.id} arrived at {inc.id} (response {inc.response_time:g} min)"
         )
-        self._schedule(self.now + inc.service_minutes, "resolved", unit.id)
+        self._service[unit.id] = self._schedule(self.now + inc.service_minutes, "resolved", unit.id)
 
     def _on_resolved(self, unit_id: str) -> None:
+        del self._service[unit_id]
         unit = self.units[unit_id]
         inc = self.incidents[unit.incident_id]
         inc.status = "resolved"
@@ -266,17 +289,49 @@ class Simulation:
         self._record("resolved", f"{inc.id} resolved by {unit.id}")
 
     def _on_stopped(self, unit_id: str) -> None:
-        """A unit whose incident became unreachable has reached its waypoint."""
+        """A unit taken off its incident has reached the node where it stops."""
         unit = self.units[unit_id]
         trip = self._finish_trip(unit_id)
         unit.location = trip.trail[-1]
         unit.status = "idle"
-        self._record("stopped", f"{unit.id} stopped at {unit.location}, no open route")
+        self._record("stopped", f"{unit.id} stopped at {unit.location} and is free")
+
+    def _on_escalated(self, change: tuple[str, int]) -> None:
+        incident_id, severity = change
+        inc = self.incidents[incident_id]
+        if inc.status in ("resolved", "cancelled"):
+            return
+        old, inc.severity = inc.severity, severity
+        if inc.id in self._waiting:
+            self._waiting.update(inc.id, self._key(inc))
+        self._record("escalated", f"{inc.id} severity {old} -> {severity}")
+
+    def _on_cancelled(self, incident_id: str) -> None:
+        inc = self.incidents[incident_id]
+        if inc.status in ("resolved", "cancelled", "pending"):
+            if inc.status == "pending":
+                inc.status = "cancelled"  # called off before it was even reported
+            return
+        if inc.id in self._waiting:
+            self._waiting.remove(inc.id)
+        elif inc.status == "dispatched":
+            trip = self._trips[inc.unit_id]
+            self._advance(trip)
+            waypoint, wp_time = trip.legs[0] if trip.legs else (trip.trail[-1], self.now)
+            self._stop_trip(trip, waypoint, wp_time)
+        elif inc.status == "on_scene":
+            unit = self.units[inc.unit_id]
+            self._cancel(self._service.pop(unit.id))
+            unit.status = "idle"
+            unit.incident_id = None
+        inc.status = "cancelled"
+        self._record("cancelled", f"{inc.id} called off")
 
     # -- trips --------------------------------------------------------------
 
     def _start_trip(self, unit: Unit, incident: Incident, path: list[Node]) -> float:
-        trip = Trip(unit.id, incident.id, [path[0]], [self.now], self._legs(path, self.now))
+        legs = self._legs(path, self.now) or [(path[0], self.now)]  # already on scene
+        trip = Trip(unit.id, incident.id, [path[0]], [self.now], legs)
         trip.event = self._schedule(trip.legs[-1][1], "arrived", unit.id)
         self._trips[unit.id] = trip
         return trip.legs[-1][1]
@@ -303,6 +358,14 @@ class Simulation:
         self._advance(trip)
         return trip
 
+    def _stop_trip(self, trip: Trip, waypoint: Node, wp_time: float) -> None:
+        """Take a unit off its incident; it becomes free on reaching ``waypoint``."""
+        self._cancel(trip.event)
+        trip.legs = [(waypoint, wp_time)]
+        trip.incident_id = None
+        trip.event = self._schedule(wp_time, "stopped", trip.unit_id)
+        self.units[trip.unit_id].incident_id = None
+
     def _replan(self, trip: Trip) -> None:
         """Re-route a trip after a road change. O(route search)."""
         self._advance(trip)
@@ -319,15 +382,11 @@ class Simulation:
         result = self.router(self.graph, waypoint, inc.location)
         unit = self.units[trip.unit_id]
         if result.distance == float("inf"):
-            self._cancel(trip.event)
-            trip.legs = [(waypoint, wp_time)]
-            trip.incident_id = None
-            trip.event = self._schedule(wp_time, "stopped", unit.id)
-            unit.incident_id = None
+            self._stop_trip(trip, waypoint, wp_time)
             inc.status = "waiting"
             inc.unit_id = None
             inc.dispatched_at = None
-            self._waiting.push(inc.id, urgency_key(inc))
+            self._waiting.push(inc.id, self._key(inc))
             self._record("abandoned", f"{unit.id} cannot reach {inc.id}; it returns to the queue")
             return
         new_legs = [(waypoint, wp_time)] + self._legs(result.path, wp_time)
@@ -394,7 +453,9 @@ class Simulation:
             served=len(served),
             unserved=len(self.incidents) - len(served),
             cut_off=sum(1 for i in self.incidents.values() if i.status == "cut_off"),
+            cancelled=sum(1 for i in self.incidents.values() if i.status == "cancelled"),
         )
+        m.unserved -= m.cancelled
         if served:
             times = [i.response_time for i in served]
             m.mean_response = sum(times) / len(times)

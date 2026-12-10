@@ -13,7 +13,10 @@ Scenario file::
                     "location": "N3-5", "reported_at": 2.5}, ...],
      "road_events": [{"time": 10, "action": "blocked", "a": "N0-0", "b": "N0-1"},
                      {"time": 30, "action": "reweighted", "a": "...", "b": "...",
-                      "minutes": 6.0}, ...]}
+                      "minutes": 6.0}, ...],
+     "incident_events": [{"time": 12, "action": "escalated", "incident": "INC-004",
+                          "severity": 5},
+                         {"time": 20, "action": "cancelled", "incident": "INC-009"}]}
 
 Files are written with a fixed key order and indentation so the same input
 always gives byte-identical output.
@@ -54,10 +57,28 @@ class RoadEvent:
             raise ValueError("a reweighted event needs minutes")
 
 
+INCIDENT_ACTIONS = ("escalated", "cancelled")
+
+
+@dataclass
+class IncidentEvent:
+    time: float
+    action: str
+    incident: str
+    severity: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.action not in INCIDENT_ACTIONS:
+            raise ValueError(f"unknown incident action: {self.action!r}")
+        if self.action == "escalated" and self.severity is None:
+            raise ValueError("an escalated event needs a severity")
+
+
 @dataclass
 class Scenario:
     incidents: list[Incident] = field(default_factory=list)
     road_events: list[RoadEvent] = field(default_factory=list)
+    incident_events: list[IncidentEvent] = field(default_factory=list)
 
 
 # -- simulation wiring ---------------------------------------------------
@@ -75,6 +96,11 @@ def build_simulation(city: City, scenario: Scenario, strategy, router: RouterFn)
             sim.clear_road(ev.time, ev.a, ev.b)
         else:
             sim.reweight_road(ev.time, ev.a, ev.b, ev.minutes)
+    for ev in scenario.incident_events:
+        if ev.action == "escalated":
+            sim.escalate(ev.time, ev.incident, ev.severity)
+        else:
+            sim.cancel(ev.time, ev.incident)
     return sim
 
 
@@ -133,6 +159,11 @@ def scenario_to_dict(scenario: Scenario) -> dict:
             | ({"minutes": e.minutes} if e.minutes is not None else {})
             for e in scenario.road_events
         ],
+        "incident_events": [
+            {"time": e.time, "action": e.action, "incident": e.incident}
+            | ({"severity": e.severity} if e.severity is not None else {})
+            for e in scenario.incident_events
+        ],
     }
 
 
@@ -145,7 +176,11 @@ def scenario_from_dict(data: dict) -> Scenario:
         RoadEvent(e["time"], e["action"], e["a"], e["b"], e.get("minutes"))
         for e in data.get("road_events", [])
     ]
-    return Scenario(incidents, events)
+    incident_events = [
+        IncidentEvent(e["time"], e["action"], e["incident"], e.get("severity"))
+        for e in data.get("incident_events", [])
+    ]
+    return Scenario(incidents, events, incident_events)
 
 
 def save_scenario(scenario: Scenario, path: str | Path) -> None:
