@@ -72,3 +72,34 @@ def demo_incidents() -> list[Incident]:
         Incident("INC-07", "fire", 2, "TechPark", reported_at=12),
         Incident("INC-08", "rescue", 3, "Hillview", reported_at=20),
     ]
+
+
+DEPOTS = ["CityHospital", "FireStation"]
+
+
+def demo_scenario():
+    """The demo disaster: incidents plus road damage, an escalation and a false alarm.
+
+    - t=6: the OldTown-Riverside bridge collapses under AMB-1's planned route.
+    - t=7: both roads into Suburb flood, so Suburb becomes an isolated zone and
+      INC-06 there is cut off until the Harbour road is cleared at t=30.
+    - t=10: INC-05 at the Airport gets worse (severity 3 -> 5).
+    - t=15: INC-07 turns out to be a false alarm.
+    """
+    from drcs.scenario_io import City, IncidentEvent, RoadEvent, Scenario
+
+    city = City(demo_city(), list(DEPOTS), demo_units())
+    scenario = Scenario(
+        demo_incidents(),
+        [
+            RoadEvent(6, "blocked", "OldTown", "Riverside"),
+            RoadEvent(7, "blocked", "Airport", "Suburb"),
+            RoadEvent(7, "blocked", "Harbour", "Suburb"),
+            RoadEvent(30, "cleared", "Harbour", "Suburb"),
+        ],
+        [
+            IncidentEvent(10, "escalated", "INC-05", 5),
+            IncidentEvent(15, "cancelled", "INC-07"),
+        ],
+    )
+    return city, scenario

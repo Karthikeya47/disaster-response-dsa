@@ -44,3 +44,20 @@ def test_demo_with_return_policy_sends_units_home(capsys):
     out = capsys.readouterr().out
     assert "returning" in out
     assert "returned" in out
+
+
+def test_demo_shows_every_dynamic_feature(capsys):
+    main(["demo"])
+    out = capsys.readouterr().out
+    for kind in (
+        "blocked",
+        "rerouted",
+        "isolated",
+        "cut_off",
+        "reconnected",
+        "escalated",
+        "cancelled",
+        "cleared",
+    ):
+        assert kind in out, kind
+    assert "Cancelled        1" in out

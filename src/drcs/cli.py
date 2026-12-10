@@ -7,7 +7,7 @@ from collections.abc import Callable, Sequence
 
 from drcs.algorithms.astar import astar
 from drcs.algorithms.dijkstra import dijkstra
-from drcs.demo import demo_city, demo_incidents, demo_units
+from drcs.demo import demo_scenario
 from drcs.generate import generate_city, generate_scenario
 from drcs.scenario_io import (
     City,
@@ -18,14 +18,14 @@ from drcs.scenario_io import (
     save_city,
     save_scenario,
 )
-from drcs.simulation import POLICIES, SimResult, Simulation
+from drcs.simulation import POLICIES, SimResult
 from drcs.strategies import STRATEGIES, PriorityGreedy
 
 
 def format_result(result: SimResult) -> str:
     lines = ["Timeline", "--------"]
     for entry in result.log:
-        lines.append(f"t={entry.time:>6.1f}  {entry.kind:<10}  {entry.message}")
+        lines.append(f"t={entry.time:>6.1f}  {entry.kind:<11}  {entry.message}")
     m = result.metrics
     lines += [
         "",
@@ -36,6 +36,8 @@ def format_result(result: SimResult) -> str:
     ]
     if m.cut_off:
         lines.append(f"  cut off        {m.cut_off}")
+    if m.cancelled:
+        lines.append(f"Cancelled        {m.cancelled}")
     for zone in result.isolated_zones:
         lines.append(f"Isolated zone    {len(zone)} nodes: {', '.join(map(str, zone[:8]))}")
     if m.mean_response is not None:
@@ -50,15 +52,10 @@ ROUTERS = {"dijkstra": dijkstra, "astar": astar}
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
-    sim = Simulation(
-        demo_city(),
-        demo_units(),
-        STRATEGIES[args.strategy](),
-        router=ROUTERS[args.router],
-        policy=args.policy,
+    city, scenario = demo_scenario()
+    sim = build_simulation(
+        city, scenario, STRATEGIES[args.strategy](), ROUTERS[args.router], policy=args.policy
     )
-    for incident in demo_incidents():
-        sim.report(incident)
     print(format_result(sim.run()))
     return 0
 

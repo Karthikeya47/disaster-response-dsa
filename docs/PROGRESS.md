@@ -12,3 +12,4 @@ One line per loop iteration: date, issue, outcome, test count.
 - 2026-12-11 #10 nearest-unit and batched-optimal strategies plus compare command (Sonnet subagent, reviewed). batched-optimal 10.0 min mean vs priority-greedy 10.4 on 5 seeds. Done, 247 tests.
 - 2026-12-11 #11 deployment policy: stay on scene or return to nearest depot, redirectable mid-return; --policy on demo, simulate, compare. Done, 254 tests.
 - 2026-12-11 #9 benchmark harness (bench/, drcs bench): sparse/dense Dijkstra variants, A* vs Dijkstra, strategies x policies; CSV+PNG in docs/results. Fixed served/unserved double counting of incidents cancelled on scene. Done, 284 tests.
+- 2026-12-11 demo now shows reroute, isolated zone, cut-off, reconnection, escalation and a false alarm; CLI summary prints cancelled count.
