@@ -9,8 +9,10 @@ Two optimisations make the operations nearly constant time:
   hit the recursion limit) flattens the path on every ``find``.
 
 Together they give O(alpha(n)) amortised per operation, where alpha is the
-inverse Ackermann function (at most 4 for any realistic n). That is why it
-suits connectivity under many edge updates better than re-running a BFS.
+inverse Ackermann function (at most 4 for any realistic n). Union-find only
+merges, so a blocked road (an edge deletion) means rebuilding from scratch:
+O(V + E alpha(V)) per relabel, the same order as BFS labelling. Its win here is
+the near-constant ``find`` used to answer "same zone?" queries.
 
 Parent, rank and insertion index are plain dicts: they are bookkeeping keyed
 by item, not the structure being demonstrated.
@@ -83,7 +85,7 @@ class UnionFind:
         return self.find(a) == self.find(b)
 
     def groups(self) -> list[list[Hashable]]:
-        """All sets. O(n).
+        """All sets. O(n alpha(n)): one ``find`` per item.
 
         Items inside a group are in insertion order and groups are ordered by
         their first-inserted member, so the result is deterministic.

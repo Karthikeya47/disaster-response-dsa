@@ -43,12 +43,12 @@ def astar(graph: RoadGraph, source: Node, target: Node, speed: float | None = No
     """Shortest travel time from ``source`` to ``target`` over open roads.
 
     Same result as Dijkstra, usually with fewer settled nodes. Worst case
-    O((V + E) log V) time (same as Dijkstra, plus an O(E) scan for the
+    O((V + E) log V) time (same as Dijkstra, plus an O(V + E) scan for the
     heuristic), O(V) space. Raises KeyError for an unknown source or target.
     ``nodes_expanded`` counts settled nodes; ``distances`` holds them.
 
     ``speed`` is an optional precomputed ``max_speed(graph)``. Callers that
-    run many searches on an unchanged graph pass it to skip the O(E) scan;
+    run many searches on an unchanged graph pass it to skip the O(V + E) scan;
     it must not be lower than the true value or the result may be wrong.
     """
     if source not in graph:

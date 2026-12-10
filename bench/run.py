@@ -3,7 +3,7 @@
 Four experiments, each written as a CSV plus a PNG into ``docs/results``:
 
 1. ``dijkstra_sparse``: indexed-heap vs lazy-heap vs array Dijkstra on
-   generated grid cities (sparse, E about 2V) of growing size.
+   generated grid cities (sparse, E about 1.7V) of growing size.
 2. ``dijkstra_dense``: the same three on dense random graphs (edge
    probability 0.5), where the O(V^2) array version is expected to compete.
 3. ``astar_vs_dijkstra``: nodes expanded and time for point-to-point
@@ -141,7 +141,11 @@ def bench_strategies(seeds: int, size: int, incidents: int, road_events: int) ->
                     city, scen, STRATEGIES[name](), dijkstra, policy=policy
                 ).run()
                 m = result.metrics
-                served = [i for i in result.incidents.values() if i.arrived_at is not None]
+                served = [
+                    i
+                    for i in result.incidents.values()
+                    if i.arrived_at is not None and i.status != "cancelled"
+                ]
                 weights = sum(severity_weight(i) for i in served)
                 weighted = (
                     sum(severity_weight(i) * i.response_time for i in served) / weights
@@ -289,7 +293,7 @@ def run(out: str | Path = "docs/results", quick: bool = False) -> list[Path]:
     save(
         "dijkstra_sparse",
         bench_dijkstra(sparse, repeats),
-        lambda r, p: plot_dijkstra(r, p, "Dijkstra on grid cities (sparse, E about 2V)"),
+        lambda r, p: plot_dijkstra(r, p, "Dijkstra on grid cities (sparse, E about 1.7V)"),
     )
     dense = [dense_graph(n, seed=n) for n in dense_sizes]
     save(

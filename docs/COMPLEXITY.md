@@ -94,7 +94,7 @@ Disjoint-set forest with union by rank and path halving (a form of path compress
 | `find(item)` | O(alpha(n)) amortised | O(1) | Iterative, so a long chain cannot hit the recursion limit. `KeyError` if unknown |
 | `union(a, b)` | O(alpha(n)) amortised | O(1) | Returns `True` if the sets were separate |
 | `connected(a, b)` | O(alpha(n)) amortised | O(1) | Two finds |
-| `groups()` | O(n alpha(n)) | O(n) | Docstring says O(n). The code calls `find` once per item, so the exact bound is O(n alpha(n)); in practice the same. Deterministic order |
+| `groups()` | O(n alpha(n)) | O(n) | One `find` per item. Deterministic order |
 
 Why this structure. Labelling the connected components of the open road network means asking "are these two intersections joined?" once per open road. Union-find answers each question in almost constant time and needs one pass over the roads, whereas a BFS or DFS from every unlabelled node needs an adjacency walk and a queue or stack. The honest caveat: blocking a road deletes an edge, and union-find cannot undo a union. So the simulator builds a fresh `UnionFind` on every relabel (`components` does this), which costs O(V + E alpha(V)), the same order as one BFS labelling. The benefit is simplicity, one pass over the edge list, and a deterministic group order, not an incremental update. There is no benchmark for it. Evidence: `tests/test_union_find.py` (including random graphs against a BFS labelling) and `tests/test_connectivity.py` (against `networkx`). See [ADR 0003](adr/0003-union-find-for-isolated-zones.md).
 
@@ -129,7 +129,7 @@ All return a `PathResult` with `distance`, `path`, `distances` (every settled no
 | `dijkstra_lazy(...)` | O((V + E) log E) | O(V + E) | Plain heap with lazy deletion: pushes a duplicate and skips stale entries. Up to E entries in the heap (docstring). Since E < V^2, log E is O(log V), so the order of growth equals `dijkstra`; the cost shows in memory and constants |
 | `dijkstra_array(...)` | O(V^2) | O(V) | Linear scan for the closest unsettled node, no heap. `max_frontier` and `heap_pushes` stay 0 |
 | `max_speed(graph)` | O(V + E) | O(E) | Fastest open-road speed in km per minute. Returns 0 when no usable bound exists. Space from `roads()` (derived) |
-| `astar(graph, source, target, speed=None)` | O((V + E) log V) worst case | O(V) | Same worst case as Dijkstra. When `speed` is not given it first runs `max_speed`, an O(V + E) scan. The docstring says "O(E) scan"; `max_speed` itself documents O(V + E), which is what the code does. `max_frontier` and `heap_pushes` are never filled in (stay 0) |
+| `astar(graph, source, target, speed=None)` | O((V + E) log V) worst case | O(V) | Same worst case as Dijkstra. When `speed` is not given it first runs `max_speed`, an O(V + E) scan. |
 
 Why these structures. Road maps are sparse, so a heap-based Dijkstra beats the O(V^2) array version. `dijkstra_sparse.csv`, V = 2500, E = 4177: indexed heap 7.76 ms, lazy heap 6.009 ms, array 165.335 ms. On dense graphs (`dijkstra_dense.csv`, V = 400, E = 39818) the three are close: 14.118, 15.249 and 17.036 ms, so the array version is within about 21 percent of the best, and the lazy heap pushes 1328 entries against 400 for the indexed heap. A* uses the same indexed heap plus a straight-line heuristic scaled by the fastest road speed, so it never overestimates the remaining time. `astar_vs_dijkstra.csv` at 50x50 (V = 2500): 567.6 nodes settled per query against 1143.6, and 2.048 ms against 3.692 ms. The benchmark passes a precomputed `speed`. The simulator and the CLI call the router as `router(graph, source, target)` with no `speed`, so with `--router astar` every route query pays the O(V + E) `max_speed` scan again. Tests: `tests/test_routing.py` and `tests/test_astar.py` (against `networkx`), `tests/test_dijkstra_variants.py`.
 
@@ -150,19 +150,19 @@ A strategy is `choose(waiting, idle, route) -> list[Assignment]`. Here I is the 
 | Operation | Time | Space | Notes |
 |---|---|---|---|
 | `PriorityGreedy.choose` | O(I * U) route queries per round (docstring), so O(I * U * S) | O(U + A * V) | Walks incidents in urgency order and takes the closest compatible unit. Only compatible pairs are routed. `free.remove` is O(U) per assignment. Only the best result per incident is kept, so the memory term is one `PathResult` per assignment A (derived) |
-| `NearestUnit.choose` | O(I * U) route queries, plus O(P log P) to sort the P <= I * U candidate pairs and O(P) to pick | O(P * V) | Derived. The docstring says O(min(I, U) * I * U) for picking the pairs; the code sorts once and scans once, so the exact bound is O(P log P). Every candidate keeps its `PathResult`, hence the memory term |
-| `BatchedOptimal.choose` | At most batch * U route queries (cached) plus the greedy remainder, plus a search of O((U + 1)^b) nodes in the worst case, b = batch size | O(b * U * V) | The docstring says O(U ** batch); because each incident may also be skipped, the exact worst case is (U + 1)^b (derived). Pruning makes it far smaller in practice. The default batch is 6, so the exponent is bounded. The greedy remainder is `PriorityGreedy` on the leftover units: O(R * U) route queries for R incidents beyond the batch |
+| `NearestUnit.choose` | O(I * U) route queries, plus O(P log P) to sort the P <= I * U candidate pairs and O(P) to pick | O(P * V) | Docstring. The code sorts once and scans once. Every candidate keeps its `PathResult`, hence the memory term |
+| `BatchedOptimal.choose` | At most batch * U route queries (cached) plus the greedy remainder, plus a search of O((U + 1)^b) nodes in the worst case, b = batch size | O(b * U * V) | Docstring: each incident takes one of U units or is skipped, hence (U + 1)^b. Pruning makes it far smaller in practice. The default batch is 6, so the exponent is bounded. The greedy remainder is `PriorityGreedy` on the leftover units: O(R * U) route queries for R incidents beyond the batch |
 | `severity_weight(incident)` | O(1) | O(1) | `2 ** (severity - 1)` |
 
 Why these strategies. They are the comparison the title promises. `strategies.csv` (10 seeds, 12x12 city, 60 incidents, 15 road events), mean over seeds of severity-weighted response in minutes:
 
 | strategy | stay | return |
 |---|---|---|
-| priority-greedy | 10.42 | 11.82 |
-| nearest-unit | 10.49 | 11.62 |
-| batched-optimal | 11.40 | 12.89 |
+| priority-greedy | 10.52 | 11.97 |
+| nearest-unit | 10.60 | 11.81 |
+| batched-optimal | 11.52 | 13.08 |
 
-Priority-greedy is best under `stay`; under `return` nearest-unit is slightly better (11.62 against 11.82). Batched-optimal is optimal inside each round but myopic across rounds, so it comes last in both columns. Tests: `tests/test_strategies.py`.
+Priority-greedy is best under `stay`; under `return` nearest-unit is slightly better (11.81 against 11.97). Batched-optimal is optimal inside each round but myopic across rounds, so it comes last in both columns. Tests: `tests/test_strategies.py`.
 
 ## Domain helper (`domain.py`)
 

@@ -29,7 +29,8 @@ def generate_city(size: int, seed: int, removal: float = 0.3, depots: int | None
     is dropped with probability ``removal``. Road speeds vary between 24 and
     60 km/h, so travel time is never below the distance in km. Depots are
     spread out by farthest-point sampling and each gets two ambulances, a
-    fire engine and a rescue team. O(V log V) for a V-node city.
+    fire engine and a rescue team. O(V log V) for the
+    spanning tree plus O(k^2 V) for placing k depots.
     """
     if size < 2:
         raise ValueError("city size must be at least 2")

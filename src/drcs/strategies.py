@@ -60,9 +60,9 @@ class NearestUnit:
     Ties go to the lower distance, then the earlier incident in urgency order,
     then the lower unit id.
 
-    O(I * U) route queries (each pair is routed once) plus O(min(I, U) * I * U)
-    to pick the pairs, where I is the number of waiting incidents and U the
-    number of idle units.
+    O(I * U) route queries (each pair is routed once) plus O(P log P) to sort
+    the P = I * U pairs and scan them once, where I is the number of waiting
+    incidents and U the number of idle units.
     """
 
     name = "nearest-unit"
@@ -103,15 +103,16 @@ class BatchedOptimal:
     them as possible and, among those, minimises the sum of
     ``severity_weight * travel_time``. The search is depth-first branch and
     bound over the incidents: each incident takes one of its candidate units
-    (closest first) or is skipped. A branch is cut when it cannot serve more
-    incidents than the best found so far, or when it serves the same number
+    (closest first) or is skipped. A branch is cut when it cannot serve as many
+    incidents as the best found so far, or when it serves the same number
     and its cost plus the cheapest-unit lower bound of every remaining
     incident cannot beat the best cost. Units still idle afterwards go to the
     incidents beyond the batch with the ``PriorityGreedy`` rule.
 
     Each (unit, incident) pair is routed once per call: O(batch * U) route
     queries plus O(R * U) for the greedy remainder of R incidents. The search
-    is exponential in the batch size, O(U ** batch) worst case, but the batch
+    is exponential in the batch size, O((U + 1) ** batch) worst case (each incident takes
+    one of U units or is skipped), but the batch
     bound keeps that constant; pruning makes it much faster in practice.
     Ties keep the first solution found, so output is deterministic.
     """

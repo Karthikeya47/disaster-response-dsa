@@ -10,7 +10,7 @@ Python randomises ``hash`` of strings between runs, so bucket order cannot be
 used for iteration without breaking the project's determinism rule. Each
 entry therefore also sits in an insertion-order list. Deleting writes a
 tombstone (``None``) into that list in O(1) instead of shifting it; the list
-is compacted when tombstones outnumber live entries, and on resize, so the
+is compacted when it grows past twice the live count plus 8, and on resize, so the
 amortised cost stays O(1) and iteration stays O(n).
 
 Chaining was chosen over open addressing because deletion is trivial (no
