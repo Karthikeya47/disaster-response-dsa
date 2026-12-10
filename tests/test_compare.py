@@ -59,3 +59,9 @@ def test_simulate_accepts_every_strategy(capsys):
             ],
         )
         assert "Served" in out
+
+
+def test_compare_with_default_arguments_runs(capsys):
+    # default sizes once hit a unit already standing at its incident node
+    assert main(["compare"]) == 0
+    assert "batched-optimal" in capsys.readouterr().out
