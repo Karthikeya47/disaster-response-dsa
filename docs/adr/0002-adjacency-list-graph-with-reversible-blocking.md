@@ -35,5 +35,5 @@ The city is a road network: a few thousand intersections, each joined to about t
 
 ## Evidence
 
-- Sparsity: the benchmark cities have 4177 roads for 2500 nodes (E / V is about 1.7, so the average degree is about 3.3; `dijkstra_sparse.csv`). On this graph the O(V^2) array Dijkstra takes 165.335 ms against 7.76 ms for the heap version, which shows what ignoring sparsity costs.
+- Sparsity: the benchmark cities have 4177 roads for 2500 nodes (E / V is about 1.7, so the average degree is about 3.3; `dijkstra_sparse.csv`). On this graph the O(V^2) array Dijkstra takes 164.469 ms against 7.64 ms for the heap version, which shows what ignoring sparsity costs.
 - Tests: `tests/test_dynamic_roads.py` (a road blocked before dispatch is never used, blocking twice is harmless, a cleared road gives a shortcut, an event on a missing road is rejected), `tests/test_astar.py` (blocked roads respected, a blocked fast road does not break the heuristic), `tests/test_connectivity.py` (split and rejoin), `tests/test_routing.py` (negative weight rejected, zero weight allowed).

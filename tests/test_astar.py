@@ -171,3 +171,10 @@ def test_precomputed_speed_gives_the_same_answer():
             astar(g, "CityHospital", target, speed).distance
             == dijkstra(g, "CityHospital", target).distance
         )
+
+
+def test_reports_heap_pushes_and_peak_frontier():
+    # A is pushed, then B and C; D is pushed after B is settled while C waits.
+    result = astar(diamond(), "A", "D")
+    assert result.heap_pushes == 4
+    assert result.max_frontier == 2

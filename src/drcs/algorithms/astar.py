@@ -45,7 +45,8 @@ def astar(graph: RoadGraph, source: Node, target: Node, speed: float | None = No
     Same result as Dijkstra, usually with fewer settled nodes. Worst case
     O((V + E) log V) time (same as Dijkstra, plus an O(V + E) scan for the
     heuristic), O(V) space. Raises KeyError for an unknown source or target.
-    ``nodes_expanded`` counts settled nodes; ``distances`` holds them.
+    ``nodes_expanded`` counts settled nodes; ``distances`` holds them;
+    ``heap_pushes`` and ``max_frontier`` are filled as in ``dijkstra``.
 
     ``speed`` is an optional precomputed ``max_speed(graph)``. Callers that
     run many searches on an unchanged graph pass it to skip the O(V + E) scan;
@@ -71,6 +72,7 @@ def astar(graph: RoadGraph, source: Node, target: Node, speed: float | None = No
     settled: dict[Node, float] = {}
     frontier = IndexedMinHeap()
     frontier.push(source, h(source))
+    pushes, max_frontier = 1, 1
 
     while frontier:
         u, _ = frontier.pop()
@@ -85,9 +87,17 @@ def astar(graph: RoadGraph, source: Node, target: Node, speed: float | None = No
             if nd < g_cost.get(v, INF):
                 g_cost[v] = nd
                 parent[v] = u
+                if v not in frontier:
+                    pushes += 1
                 frontier.push_or_update(v, nd + h(v))
+                max_frontier = max(max_frontier, len(frontier))
 
-    result = PathResult(distances=settled, nodes_expanded=len(settled))
+    result = PathResult(
+        distances=settled,
+        nodes_expanded=len(settled),
+        max_frontier=max_frontier,
+        heap_pushes=pushes,
+    )
     if target in settled:
         result.distance = settled[target]
         result.path = reconstruct(parent, target)

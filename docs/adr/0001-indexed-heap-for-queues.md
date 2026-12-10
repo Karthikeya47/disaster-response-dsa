@@ -35,8 +35,8 @@ Benchmarks (`docs/results/dijkstra_sparse.csv`, `dijkstra_dense.csv`, one run on
 
 | Graph | indexed heap | lazy heap | pushes (indexed / lazy) |
 |---|---|---|---|
-| sparse grid city, V = 2500, E = 4177 | 7.76 ms | 6.009 ms | 2500 / 2831 |
-| dense random, V = 400, E = 39818 | 14.118 ms | 15.249 ms | 400 / 1328 |
+| sparse grid city, V = 2500, E = 4177 | 7.64 ms | 5.909 ms | 2500 / 2831 |
+| dense random, V = 400, E = 39818 | 14.569 ms | 15.463 ms | 400 / 1328 |
 
 On the dense graph the lazy frontier peaks at 1226 entries against 391 for the indexed heap.
 
