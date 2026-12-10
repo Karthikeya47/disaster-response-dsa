@@ -8,3 +8,4 @@ Judgement calls taken while nobody was available to ask. Review and overrule any
 - 2026-12-11: Issue tracker is GitHub Issues; single-context domain docs (`GLOSSARY.md`, `docs/adr/`).
 - 2026-12-11: Report templates from the department moved to `docs/report-template/`.
 - 2026-12-11: CLI and plots first; a web front end only after core, edge cases and benchmarks are done.
+- 2026-12-11: A cancelled incident is counted only as cancelled, even if a unit had already reached it, so served + unserved + cancelled always equals the number of incidents. An incident cancelled before its report time is never queued. Severity must be an integer 1-5 (strings, floats and bools are rejected with ValueError).

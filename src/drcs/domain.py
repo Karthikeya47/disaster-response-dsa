@@ -11,6 +11,9 @@ MIN_SEVERITY, MAX_SEVERITY = 1, 5
 
 
 def check_severity(severity: int) -> None:
+    """Raise ValueError unless ``severity`` is an integer from 1 to 5. O(1)."""
+    if isinstance(severity, bool) or not isinstance(severity, int):
+        raise ValueError(f"severity must be an integer {MIN_SEVERITY}-{MAX_SEVERITY}")
     if not MIN_SEVERITY <= severity <= MAX_SEVERITY:
         raise ValueError(f"severity must be {MIN_SEVERITY}-{MAX_SEVERITY}")
 

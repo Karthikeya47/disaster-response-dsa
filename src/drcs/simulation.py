@@ -226,6 +226,9 @@ class Simulation:
 
     def _on_reported(self, incident_id: str) -> None:
         inc = self.incidents[incident_id]
+        if inc.status == "cancelled":  # called off before it was reported
+            self._record("cancelled", f"{inc.id} was called off before it was reported")
+            return
         inc.status = "waiting"
         self._waiting.push(inc.id, self._key(inc))
         self._record(
@@ -474,8 +477,11 @@ class Simulation:
         idle = []
         for u in self.units.values():
             if u.status == "returning":
-                # a returning unit is offered from the next node it reaches
-                u.location = self._trips[u.id].waypoint(self.now)[0]
+                # a returning unit is offered from the next node it reaches; legs
+                # already passed must first move into the trail or the waypoint is stale
+                trip = self._trips[u.id]
+                self._advance(trip)
+                u.location = trip.waypoint(self.now)[0]
                 idle.append(u)
             elif u.status == "idle":
                 idle.append(u)

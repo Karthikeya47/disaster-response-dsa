@@ -242,4 +242,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except OSError as exc:  # unreadable or unwritable file: a message, not a traceback
+        target = f" {exc.filename}" if exc.filename else ""
+        raise SystemExit(f"drcs: cannot access{target}: {exc.strerror or exc}") from exc
