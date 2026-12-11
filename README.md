@@ -1,5 +1,7 @@
 # Dynamic Disaster Response and Intelligent Emergency Coordination System
 
+Live replays: [demo city](https://karthikeya47.github.io/disaster-response-dsa/) and [10x10 flood scenario](https://karthikeya47.github.io/disaster-response-dsa/flood.html), rebuilt from `main` on every push.
+
 Data Structures (CS233AI) Experiential Learning project, RV College of Engineering, 2026-27.
 
 A seeded, event-driven simulator that models a city as a weighted road graph, queues emergency incidents by urgency, routes response units over roads that get blocked and reopened during the disaster, and detects neighbourhoods that have been cut off. Every core data structure is written from scratch in Python.
